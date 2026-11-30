@@ -17,30 +17,34 @@ layout(triangles, equal_spacing, cw) in;
 #endif
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
-	mat4 projection;
-	mat4 view;
-	vec4 light_position;        // w is light strength
-	vec4 light_color;           // w is light specular
-    vec4 sun;                   // xy -> pos; z -> radius; w -> strength
-	vec4 viewer_position;
-    vec4 water_color;           // w is empty
+    mat4 projection;
+    mat4 view;
+    vec4 light_position;                            // w is light strength
+    vec4 light_color;                               // w is empty
+    vec4 light_properties;                          // X = Ambient, Y = Diffuse, Z = Specular
+    vec4 water_material;                            // X = Ambient, Y = Diffuse, Z = Specular, W = Shininess
+    vec4 water_color;                               // w is empty 
+    vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
+    vec4 viewer_position;
+    vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
+    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
     int normal_wave_count;
     float specular_displacement;
-    float water_shininess;
     float temporal_phase_exponent;
     float height_multiplier;
     float wind_angle;
     float wind_speed;
     float drag_mult;
     float time;
+    float delta_time;
     float water_depth;
     float sine_fbm_amplitude;
     float sine_fbm_frequency;
-    float sine_fbm_amplitude_multiplier;
-    float sine_fbm_frequency_multiplier;
+    float sine_fbm_amplitude_multiplier; // must be smaller than 1.0
+    float sine_fbm_frequency_multiplier;  // must be greater than 1.0
     float tessellation_min_threshold;
     float tessellation_max_threshold;
     float tessellation_level_min;
@@ -51,7 +55,13 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float image_height;
     float fog_density;
     float fog_height_falloff;
+    float fresnel_grazing_angle;
 } scene_gpu_data;
+
+//layout (set = 0, binding = 1) uniform sampler2D displacement_map;
+//layout (set = 0, binding = 2) uniform sampler2D normal_map;
+layout (set = 0, binding = 4) uniform sampler2D ifft_displacement;      // R -> Displacement X, G -> Displacement Y, B -> Displacement Z
+layout (set = 0, binding = 5) uniform sampler2D ifft_slopes;            // R -> Slope X, G -> Foam, B -> Slope Z
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -61,11 +71,12 @@ layout (location = 0) in vec3 in_color[];
 layout (location = 1) in vec3 in_normal[];
 layout (location = 2) in vec3 in_pos[];
 
-layout (location = 0) out vec3 out_color;
-layout (location = 1) out vec3 out_normal;
-layout (location = 2) out vec3 out_world_space_position;
-layout (location = 3) out vec3 out_model_space_position;
-layout (location = 4) out vec3 out_original_model_space_pos;
+//layout (location = 0) out vec3 out_color;
+layout (location = 0) out vec3 out_normal;
+layout (location = 1) out vec3 out_world_space_position;
+layout (location = 2) out vec3 out_model_space_position;
+//layout (location = 4) out vec3 out_original_model_space_pos;
+layout (location = 3) out vec2 out_uv;
 
 struct wave_function_result {
     vec3 position;
@@ -320,7 +331,7 @@ void main() {
 
     vec3 normal_bottom = mix(n0, n1, u);
     vec3 normal_top = mix(n3, n2, u);
-    out_normal = mix(normal_bottom, normal_top, v);
+//    out_normal = mix(normal_bottom, normal_top, v);
     // Quad interpolation end
 #else
     // Triangle interpolation begin 
@@ -332,44 +343,128 @@ void main() {
 
     precise vec4 original_interpolated_pos = interpolated_pos;
    
-    out_normal = barycentric_coordinates.x * in_normal[0] +
-        barycentric_coordinates.y * in_normal[1] +
-        barycentric_coordinates.z * in_normal[2];
+//    out_normal = barycentric_coordinates.x * in_normal[0] +
+//        barycentric_coordinates.y * in_normal[1] +
+//        barycentric_coordinates.z * in_normal[2];
     // Triangle interpolation end 
 #endif
 
     float time = scene_gpu_data.time;
 
-    bool debug_render_normals                       = bool(scene_gpu_data.flags & 1);
-    bool circular_waves_enabled                     = bool(scene_gpu_data.flags & (1 << 1));
-    bool debug_render_world_space_pos               = bool(scene_gpu_data.flags & (1 << 2));
-    bool domain_warping_enabled                     = bool(scene_gpu_data.flags & (1 << 3));
-    bool tessellation_enabled                       = bool(scene_gpu_data.flags & (1 << 4));
-    bool reflection_enabled                         = bool(scene_gpu_data.flags & (1 << 5));
-    bool wave_random_direction_enabled              = bool(scene_gpu_data.flags & (1 << 6));
+    bool debug_render_normals               = bool(scene_gpu_data.flags & 1);
+    bool circular_waves_enabled             = bool(scene_gpu_data.flags & (1 << 1));
+    bool debug_render_world_space_pos       = bool(scene_gpu_data.flags & (1 << 2));
+    bool domain_warping_enabled             = bool(scene_gpu_data.flags & (1 << 3));
+    bool tessellation_enabled               = bool(scene_gpu_data.flags & (1 << 4));
+    bool reflection_enabled                 = bool(scene_gpu_data.flags & (1 << 5));
+    bool wave_random_direction_enabled      = bool(scene_gpu_data.flags & (1 << 6));
 
-    wave_function_result w = sine_wave_fractal_brownian_motion(
-        interpolated_pos, 
-        time, 
-        scene_gpu_data.sine_fbm_amplitude,
-        scene_gpu_data.sine_fbm_frequency,
-        scene_gpu_data.sine_fbm_amplitude_multiplier,
-        scene_gpu_data.sine_fbm_frequency_multiplier,
-        scene_gpu_data.water_depth,
-        scene_gpu_data.drag_mult,
-        scene_gpu_data.wind_angle,
-        scene_gpu_data.wind_speed,
-        scene_gpu_data.temporal_phase_exponent,
-        scene_gpu_data.height_multiplier,
-        domain_warping_enabled,
-        wave_random_direction_enabled);
+    bool generate_normal_per_fragment       = bool(scene_gpu_data.flags & (1 << 7));
+    bool fbm_waves_enabled                  = bool(scene_gpu_data.flags & (1 << 8));
+    bool ifft_waves_enabled                 = bool(scene_gpu_data.flags & (1 << 9));
+    bool ifft_horizontal_waves_enabled      = bool(scene_gpu_data.flags & (1 << 10));
 
-    interpolated_pos = vec4(w.position, 1.0);
-    out_normal = normalize(mat3(push_constants.model) * vec3(w.normal));
+    if (fbm_waves_enabled) {
+        wave_function_result w = sine_wave_fractal_brownian_motion(
+            interpolated_pos, 
+            time, 
+            scene_gpu_data.sine_fbm_amplitude,
+            scene_gpu_data.sine_fbm_frequency,
+            scene_gpu_data.sine_fbm_amplitude_multiplier,
+            scene_gpu_data.sine_fbm_frequency_multiplier,
+            scene_gpu_data.water_depth,
+            scene_gpu_data.drag_mult,
+            scene_gpu_data.wind_angle,
+            scene_gpu_data.wind_speed,
+            scene_gpu_data.temporal_phase_exponent,
+            scene_gpu_data.height_multiplier,
+            domain_warping_enabled,
+            wave_random_direction_enabled);
+
+        interpolated_pos = vec4(w.position, 1.0);
+        out_normal = normalize(mat3(push_constants.model) * w.normal.xyz);
+
+        /*
+        interpolated_pos.y = texture(displacement_map, interpolated_pos.xz).r;
+
+        float displacement_scale = scene_gpu_data.displacement.x;
+        float water_mesh_vertex_count = scene_gpu_data.displacement.y;
+        float displacement_map_dimension = scene_gpu_data.displacement.z;
+
+        float uv_x = mix(0.0, water_mesh_vertex_count, interpolated_pos.x);
+        float uv_y = mix(0.0, water_mesh_vertex_count, interpolated_pos.z);
+
+        vec2 uv = vec2(uv_x, uv_y) * displacement_scale;
+        */
+
+//        out_uv = uv;
+    }
+//    vec3 displacement = texture(displacement_map, uv).rgb;
+//    vec3 displacement_normal = texture(normal_map, uv).rgb;
+
+//    interpolated_pos.xyz = vec3(interpolated_pos.x, 0.0, interpolated_pos.z);
+//    interpolated_pos.xyz = displacement;
+//    interpolated_pos.y = displacement.y;
+
+//    out_normal = normalize(mat3(push_constants.model) * displacement_normal);
+
+#ifdef IDFT_DISABLED
+    if (idft_waves_enabled) {
+        // Note: scene_gpu_data.displacement.x is a fixed displacement amount 
+        // calculated by QUAD_GRID_VERTEX_COUNT / DISPLACEMENT_MAP_DIMENSION, 
+        // where quad grid vertex count is the whole water mesh size, and the 
+        // displacement map dimension is just an arbitrary value, I'll test and 
+        // decide what's the best approach.
+        //
+        // Note: scene_gpu_data.displacement.y is a displacement amount set by 
+        // the UI.
+        //
+        // Note: The term 'displacement' is used in above notes to refer to a 
+        // texture offset. The final variable name might be changed.
+
+//        vec4 idft_result = texture(idft, interpolated_pos.xz * scene_gpu_data.displacement.x);
+//        vec4 idft_result = texture(idft, interpolated_pos.xz * scene_gpu_data.displacement.y);
+
+        vec2 tex_coords = interpolated_pos.xz * scene_gpu_data.displacement.y;
+
+        vec4 idft_result = texture(idft, tex_coords);
+
+        interpolated_pos.y = idft_result.x;
+
+        float scale = scene_gpu_data.displacement.y;
+
+//        out_normal = normalize(vec3(-idft_result.y * scale, 1.0, -idft_result.z * scale));;
+//        out_normal = vec3(idft_result.y, 1.0, idft_result.z);
+    }
+#endif
+
+    if (ifft_waves_enabled) {
+        float scale = scene_gpu_data.displacement.y;
+       
+        vec2 tex_coords = interpolated_pos.xz * scale;
+       
+        vec4 displacement = texture(ifft_displacement, tex_coords);
+
+        if (ifft_horizontal_waves_enabled) {
+            float choppiness_factor = scene_gpu_data.displacement.x;
+
+            interpolated_pos.x += (displacement.r * choppiness_factor);
+            interpolated_pos.z += (displacement.b * choppiness_factor);
+        }
+
+        if (!generate_normal_per_fragment) {
+            vec4 slopes = texture(ifft_slopes, tex_coords);
+            out_normal = vec3(-slopes.r, 1.0, -slopes.b);
+            out_normal = mat3(push_constants.model) * out_normal;
+        }
+
+        out_uv = tex_coords;
+
+        interpolated_pos.y = displacement.g;
+    }
 
     out_world_space_position = vec3(push_constants.model * interpolated_pos);
     out_model_space_position = interpolated_pos.xyz;
-    out_original_model_space_pos = original_interpolated_pos.xyz;
 
     gl_Position = scene_gpu_data.projection 
         * scene_gpu_data.view 
