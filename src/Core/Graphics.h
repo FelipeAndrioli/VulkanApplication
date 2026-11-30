@@ -70,6 +70,8 @@ namespace Graphics {
 		void*			MemoryMapped;
 
 		ImageDescription Description = {};
+
+        bool Created = false;
 	};
 
 	struct GPUImageCube : public GPUImage {

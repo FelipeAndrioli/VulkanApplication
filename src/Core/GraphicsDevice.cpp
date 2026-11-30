@@ -700,6 +700,7 @@ namespace Graphics {
 	}
 
 	void GraphicsDevice::CreateImage(GPUImage& image) {
+
 		VkImageCreateInfo imageCreateInfo{};
 		imageCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 		imageCreateInfo.imageType = image.Description.ImageType;
@@ -725,6 +726,8 @@ namespace Graphics {
 		assert(result == VK_SUCCESS);
 
 		AllocateMemory(image, image.Description.MemoryProperty);
+
+        image.Created = true;
 	}
 
 	VkFormat GraphicsDevice::FindDepthFormat(VkPhysicalDevice& physicalDevice) {
@@ -1068,6 +1071,7 @@ namespace Graphics {
 
 		image.Description = description;
 		image.ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        image.Created = true;
 	}
 
 	void GraphicsDevice::CreateImageView(const VkImage& image, VkImageView& imageView, const ImageDescription& description) {
@@ -1195,6 +1199,19 @@ namespace Graphics {
         TransitionImageLayout(singleTimeCommandBuffer, image, newLayout);
 
         EndSingleTimeCommandBuffer(singleTimeCommandBuffer, m_CommandPool);
+    }
+
+    void GraphicsDevice::TransitionImageLayout(const VkCommandBuffer *commandBuffer, GPUImage& image, VkImageLayout newLayout) {
+
+        if (commandBuffer) {
+            TransitionImageLayout(*commandBuffer, image, newLayout);
+        } else {
+            VkCommandBuffer singleTimeCommandBuffer = BeginSingleTimeCommandBuffer(m_CommandPool);
+            
+            TransitionImageLayout(singleTimeCommandBuffer, image, newLayout);
+
+            EndSingleTimeCommandBuffer(singleTimeCommandBuffer, m_CommandPool);
+        }
     }
 
 	void GraphicsDevice::TransitionImageLayout(const VkCommandBuffer& commandBuffer, GPUImage& image, VkImageLayout newLayout) {
@@ -1617,6 +1634,11 @@ namespace Graphics {
 	}
 
 	void GraphicsDevice::DestroyImage(GPUImage& image) {
+
+        if (!image.Created) {
+            return;
+        }
+
 		if (image.ImageSampler != VK_NULL_HANDLE) {
 			vkDestroySampler(m_LogicalDevice, image.ImageSampler, nullptr);
             image.ImageSampler = VK_NULL_HANDLE;
@@ -1650,6 +1672,8 @@ namespace Graphics {
             vkFreeMemory(m_LogicalDevice, image.Memory, nullptr);
             image.Memory = VK_NULL_HANDLE;
         }
+
+        image.Created = false;
 	}
 
 	void GraphicsDevice::DestroyAndDeallocateImage(GPUImage& image) {

@@ -256,6 +256,7 @@ namespace Graphics {
 		void TransitionImageLayout(GPUImage& image, Graphics::ResourceState currentLayout, Graphics::ResourceState newLayout);
 		void TransitionImageLayout(GPUImage& image, VkImageLayout oldLayout, VkImageLayout newLayout);
 		void TransitionImageLayout(GPUImage& image, VkImageLayout newLayout);
+		void TransitionImageLayout(const VkCommandBuffer *commandBuffer, GPUImage& image, VkImageLayout newLayout);
 		void TransitionImageLayout(const VkCommandBuffer& commandBuffer, GPUImage& image, VkImageLayout newLayout);
 		void TransitionImageLayout(const VkImage& image, const VkImageLayout oldLayout, const VkImageLayout newLayout, const VkImageSubresourceRange subresourceRange, const VkAccessFlags srcAccessMask, const VkAccessFlags dstAccessMask, const VkPipelineStageFlags srcPipelineStage, const VkPipelineStageFlags dstPipelineStage);
 		void TransitionCubeImageLayout(GPUImage& cubeImage, VkImageLayout newLayout);
