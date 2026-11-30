@@ -5,8 +5,9 @@ layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 layout (set = 1, binding = 0) uniform sampler2D wave_spectrum;
 layout (set = 1, binding = 1) uniform sampler2D dispersion_relation;
 layout (set = 1, binding = 2) uniform sampler2D dispersion_relation_slope;
-layout (set = 1, binding = 3) uniform sampler2D source_image;
-layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D target_image;
+layout (set = 1, binding = 3) uniform sampler2D dispersion_relation_jacobian;
+layout (set = 1, binding = 4) uniform sampler2D source_image;
+layout (rgba32f, set = 1, binding = 5) uniform writeonly image2D target_image;
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;

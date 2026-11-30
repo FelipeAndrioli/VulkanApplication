@@ -5,8 +5,9 @@ layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 layout (set = 1, binding = 0) uniform sampler2D wave_spectrum;
 layout (set = 1, binding = 1) uniform sampler2D dispersion_relation;
 layout (set = 1, binding = 2) uniform sampler2D dispersion_relation_slope;
-layout (set = 1, binding = 3) uniform sampler2D source_image;
-layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D target_image;
+layout (set = 1, binding = 3) uniform sampler2D dispersion_relation_jacobian;
+layout (set = 1, binding = 4) uniform sampler2D source_image;
+layout (rgba32f, set = 1, binding = 5) uniform writeonly image2D target_image;
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -53,16 +54,16 @@ void main() {
     ivec2 read_uv1 = vertical ? ivec2(current_line, src_x1) : ivec2(src_x1, current_line);
 
     // Read the complex values (x - real, y - imaginary) 
-    vec2 val0;
-    vec2 val1;
+    vec4 val0;
+    vec4 val1;
 
     if (first_pass) {
-        val0 = texelFetch(dispersion_relation, read_uv0, 0).rg;
-        val1 = texelFetch(dispersion_relation, read_uv1, 0).rg;
+        val0 = texelFetch(dispersion_relation, read_uv0, 0);
+        val1 = texelFetch(dispersion_relation, read_uv1, 0);
 
     } else {
-        val0 = texelFetch(source_image, read_uv0, 0).rg;
-        val1 = texelFetch(source_image, read_uv1, 0).rg;
+        val0 = texelFetch(source_image, read_uv0, 0);
+        val1 = texelFetch(source_image, read_uv1, 0);
     }
 
     // compute twiddle factor for IFFT (positive exponent angle)
@@ -71,14 +72,18 @@ void main() {
     vec2 twiddle = vec2(cos(angle), sin(angle));
 
     // complex multiplication: val1 * twiddle
-    vec2 twiddled_val1;
+    vec4 twiddled_val1;
 
     // height (xy)
     twiddled_val1.x = val1.x * twiddle.x - val1.y * twiddle.y;
     twiddled_val1.y = val1.x * twiddle.y + val1.y * twiddle.x;
 
+    // jacobian (xx)
+    twiddled_val1.z = val1.z * twiddle.x - val1.w * twiddle.y;
+    twiddled_val1.w = val1.z * twiddle.y + val1.w * twiddle.x;
+
     // out of place butterfly addition/subtraction 
-    vec2 result = vec2(0.0);
+    vec4 result = vec4(0.0);
 
     // optimization alternative for division by L
     bool is_even = ((coordinate_x >> ifft_push_constants.stage) & 1) == 0;
@@ -100,9 +105,10 @@ void main() {
         float sign_flip = ((uv.x + uv.y) & 1) == 0 ? 1.0 : -1.0;
 
         float final_height = result.x * sign_flip;
+        float final_jacobian_xx = result.z * sign_flip;
 
-        imageStore(target_image, uv, vec4(final_height, 0.0, 0.0, 1.0));
+        imageStore(target_image, uv, vec4(final_height, final_jacobian_xx, 0.0, 1.0));
     } else {
-        imageStore(target_image, uv, vec4(result.x, result.y, 0.0, 0.0));
+        imageStore(target_image, uv, result);
     }
 }

@@ -3,31 +3,34 @@
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
-	mat4 projection;
-	mat4 view;
-	vec4 light_position;        // w is light strength
-	vec4 light_color;           // w is light specular
-    vec4 sun;                   // xy -> pos; z -> radius; w -> strength
-	vec4 viewer_position;
-    vec4 water_color;           // w is empty
-    vec4 displacement;
+    mat4 projection;
+    mat4 view;
+    vec4 light_position;                            // w is light strength
+    vec4 light_color;                               // w is empty
+    vec4 light_properties;                          // X = Ambient, Y = Diffuse, Z = Specular
+    vec4 water_material;                            // X = Ambient, Y = Diffuse, Z = Specular, W = Shininess
+    vec4 water_color;                               // w is empty 
+    vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
+    vec4 viewer_position;
+    vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
+    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
     int normal_wave_count;
     float specular_displacement;
-    float water_shininess;
     float temporal_phase_exponent;
     float height_multiplier;
     float wind_angle;
     float wind_speed;
     float drag_mult;
     float time;
+    float delta_time;
     float water_depth;
     float sine_fbm_amplitude;
     float sine_fbm_frequency;
-    float sine_fbm_amplitude_multiplier;
-    float sine_fbm_frequency_multiplier;
+    float sine_fbm_amplitude_multiplier; // must be smaller than 1.0
+    float sine_fbm_frequency_multiplier;  // must be greater than 1.0
     float tessellation_min_threshold;
     float tessellation_max_threshold;
     float tessellation_level_min;
@@ -38,6 +41,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float image_height;
     float fog_density;
     float fog_height_falloff;
+    float fresnel_grazing_angle;
 } scene_gpu_data;
 
 layout (set = 1, binding = 0) uniform wave_spectrum_parameters {
@@ -53,10 +57,9 @@ layout (set = 1, binding = 0) uniform wave_spectrum_parameters {
 } wave_parameters;
 
 layout (set = 1, binding = 1) uniform sampler2D wave_spectrum_image;
-layout (rg32f, set = 1, binding = 2) uniform writeonly image2D dispersion_relation_ws;
-layout (set = 1, binding = 3) uniform sampler2D dispersion_relation_sampler;
-layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D dispersion_relation_slope;
-layout (set = 1, binding = 5) uniform sampler2D dispersion_relation_slope_sampler;
+layout (rgba32f, set = 1, binding = 2) uniform writeonly image2D dispersion_relation_ws;
+layout (rgba32f, set = 1, binding = 3) uniform writeonly image2D dispersion_relation_slope;
+layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D dispersion_relation_jacobian_ws;
 
 #define PI 3.14159265359f
 #define G 9.81f
@@ -166,6 +169,16 @@ void main() {
     vec2 slope_x = vec2(-h_t.y * k.x, h_t.x * k.x);
     vec2 slope_y = vec2(-h_t.y * k.y, h_t.x * k.y);
 
-    imageStore(dispersion_relation_ws, pixel_coord, vec4(h_t, 0.0, 0.0));
+    vec2 k_norm = k / k_length;
+    vec2 dx_freq = vec2(h_t.y, -h_t.x) * k_norm.x;
+    vec2 dy_freq = vec2(h_t.y, -h_t.x) * k_norm.y;
+
+    // jacobian partial derivatives
+    vec2 Dx_dx_freq = h_t * (k.x * k_norm.x);
+    vec2 Dy_dy_freq = h_t * (k.y * k_norm.y);
+    vec2 Dx_dy_freq = h_t * (k.x * k_norm.y);
+
+    imageStore(dispersion_relation_ws, pixel_coord, vec4(h_t, Dx_dx_freq));
+    imageStore(dispersion_relation_jacobian_ws, pixel_coord, vec4(Dy_dy_freq, Dx_dy_freq));
     imageStore(dispersion_relation_slope, pixel_coord, vec4(slope_x, slope_y));
 }

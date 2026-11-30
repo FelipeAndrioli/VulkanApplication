@@ -2,12 +2,12 @@
 
 layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
-layout (set = 1, binding = 0) uniform sampler2D wave_spectrum;
-layout (set = 1, binding = 1) uniform sampler2D dispersion_relation;
-layout (set = 1, binding = 2) uniform sampler2D dispersion_relation_slope;
-layout (set = 1, binding = 3) uniform sampler2D source_image;
-layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D target_image;
+layout (set = 1, binding = 0) uniform sampler2D first_pass_source;
+layout (set = 1, binding = 1) uniform sampler2D source_image;
+layout (rgba32f, set = 1, binding = 2) uniform writeonly image2D target_image;
+layout (rgba32f, set = 1, binding = 3) uniform image2D result_image;
 
+// TODO: move ifft specifics to a separate push constants/buffer
 layout (push_constant) uniform PushConstants {
 	mat4 model;
     vec4 color;
@@ -21,9 +21,10 @@ layout (push_constant) uniform PushConstants {
 
 void main() {
 
-    bool first_pass = bool(ifft_push_constants.flags & 1);
-    bool last_pass  = bool(ifft_push_constants.flags & (1 << 1));
-    bool vertical   = bool(ifft_push_constants.flags & (1 << 2));
+    bool first_pass             = bool(ifft_push_constants.flags & 1);
+    bool last_pass              = bool(ifft_push_constants.flags & (1 << 1));
+    bool vertical               = bool(ifft_push_constants.flags & (1 << 2));
+    bool result_in_first_half   = bool(ifft_push_constants.flags & (1 << 3));
 
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
    
@@ -57,8 +58,9 @@ void main() {
     vec4 val1;
 
     if (first_pass) {
-        vec2 h0 = texelFetch(dispersion_relation, read_uv0, 0).rg;
-        vec2 h1 = texelFetch(dispersion_relation, read_uv1, 0).rg;
+
+        vec2 h0 = texelFetch(first_pass_source, read_uv0, 0).rg;
+        vec2 h1 = texelFetch(first_pass_source, read_uv1, 0).rg;
 
         vec2 k0_idx = vec2(
             read_uv0.x < N / 2 ? float(read_uv0.x) : float(read_uv0.x - N),
@@ -84,7 +86,6 @@ void main() {
 
         val0 = vec4(minus_i_h0 * k0_norm.x, minus_i_h0 * k0_norm.y);
         val1 = vec4(minus_i_h1 * k1_norm.x, minus_i_h1 * k1_norm.y);
-
     } else {
         val0 = texelFetch(source_image, read_uv0, 0);
         val1 = texelFetch(source_image, read_uv1, 0);
@@ -129,8 +130,18 @@ void main() {
   
         float horizontal_displacement_x = result.x * sign_flip;
         float horizontal_displacement_z = result.z * sign_flip;
-        
-        imageStore(target_image, uv, vec4(horizontal_displacement_x, horizontal_displacement_z, 0.0, 1.0));
+       
+        vec4 texel_value = imageLoad(result_image, uv);
+
+        if (result_in_first_half) {
+            texel_value.r = horizontal_displacement_x;
+            texel_value.g = horizontal_displacement_z;
+        } else {
+            texel_value.b = horizontal_displacement_x;
+            texel_value.a = horizontal_displacement_z;
+        }
+
+        imageStore(result_image, uv, texel_value);
     } else {
         imageStore(target_image, uv, result);
     }
