@@ -1,6 +1,7 @@
 #version 450
 
 #define MAX_WAVES 32
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
 
 //layout (location = 0) in vec3 in_frag_color;
 layout (location = 0) in vec3 in_frag_normal;
@@ -54,7 +55,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
 } scene_gpu_data;
 
 layout (set = 0, binding = 1) uniform samplerCube cube_texture;
-layout (set = 0, binding = 5) uniform sampler2D ifft_slopes_foam;               // R -> Slope X, G -> Foam, B -> Slope Z
+layout (set = 0, binding = 5) uniform sampler2DArray ifft_slopes_foam;               // R -> Slope X, G -> Foam, B -> Slope Z
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -242,7 +243,11 @@ void main() {
 
     vec3 normal = vec3(0.0);
 
-    vec4 slopes_foam_map = texture(ifft_slopes_foam, in_uv);
+    vec4 slopes_foam_map = vec4(0.0);
+
+    for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
+        slopes_foam_map += texture(ifft_slopes_foam, vec3(in_uv, float(wave_spectrum_index)));
+    }
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
         normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slopes_foam_map.r, 1.0, -slopes_foam_map.b));
@@ -252,7 +257,8 @@ void main() {
 
     if (debug_render_normals) {
 //        pixel_color = vec4(normal * 0.5 + 0.5, 1.0); 
-        pixel_color = vec4(normal, 1.0); 
+//        pixel_color = vec4(normal, 1.0); 
+        pixel_color = vec4(vec3(in_uv, 0.0), 1.0); 
     } else if (debug_render_world_space_pos) {
         pixel_color = vec4(in_frag_world_space_pos, 1.0);
     } else {

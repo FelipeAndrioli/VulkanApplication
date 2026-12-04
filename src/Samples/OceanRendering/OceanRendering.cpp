@@ -29,11 +29,23 @@
 #define QUAD_VERTEX_DISTANCE 10.0f
 #endif
 
-#define DISPLACEMENT_MAP_DIMENSION 2080
-#define COMPUTE_SHADER_LOCAL_GROUP_SIZE 32
+#define DISPLACEMENT_MAP_DIMENSION 256 
+#define COMPUTE_SHADER_LOCAL_GROUP_SIZE 16 
 #define COMPUTE_DISPATCH_GROUPS (DISPLACEMENT_MAP_DIMENSION / COMPUTE_SHADER_LOCAL_GROUP_SIZE)
 
+#define WAVE_SPECTRUM_DIMENSION 256
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
+
 // Note: Dispatch group counts should be computed by <target computations size> / <shader local group size> 
+
+/*
+    
+    Notes on Cacaded wave spectrum.
+
+    Change image of a single level to Texture2DArray with however many levels of cascade we'll have. 
+
+    Adjust the dispatch calls to be based in the cascade level so we don't need to increase the number of IFFT dispatches.
+*/
 
 /*
     TODO's:
@@ -60,7 +72,7 @@
                     - [x] Jacobian Derivatives
                     - [x] Jacobian Foam 
                     - [x] Jacobian Foam Exponential Decay
-                - [ ] IFFT of multiple wave spectrum parameters.
+                - [ ] Cascaded Wave Spectrum.
         - BRDF
         - HDR bloom pass(?).
         - cinematic tone mapper for HDR bloom pass(?).
@@ -132,14 +144,11 @@ public:
         alignas(4) int IFFT_Stage = 0;
         alignas(4) int IFFT_Flags = 0;
         alignas(4) float IFFT_PIOverL = 0.0f;
-        alignas(4) float IFFT_PatchSize = 0.0f;
+        alignas(4) float IFFT_PatchSize[CASCADED_WAVE_SPECTRUM_COUNT];
 	} FramePushConstants;
 
     struct wave_spectrum_parameters {
-        alignas(16) glm::mat4 Extra[3];
-        alignas(16) glm::vec4 Extra1[2];
         alignas(16) glm::vec2 WindDirection = glm::vec2(1.0f, 0.0f);
-        alignas(4) uint32_t Dimension = 256;
         alignas(4) float PatchSize = 700.0f;
         alignas(4) float SpectrumWindSpeed = 40.0f;
         alignas(4) float DispersionRelationWindSpeed = 8.0f;
@@ -147,8 +156,7 @@ public:
         alignas(4) float SmallWaveSuppressionThreshold = 0.01f;
 
         bool operator !=(const wave_spectrum_parameters& Other) {
-            return (Dimension != Other.Dimension
-                || PatchSize != Other.PatchSize
+            return (PatchSize != Other.PatchSize
                 || SpectrumWindSpeed != Other.SpectrumWindSpeed
                 || DispersionRelationWindSpeed != Other.DispersionRelationWindSpeed
                 || Amplitude != Other.Amplitude
@@ -156,7 +164,7 @@ public:
                 || WindDirection != Other.WindDirection);
         }
 
-    } WaveSpectrumParameters;
+    } WaveSpectrumParameters[CASCADED_WAVE_SPECTRUM_COUNT];
 
 //	const glm::vec3 InitialCameraPosition = glm::vec3(-397.0f, 7.0f, -15.0f);
 	const glm::vec3 InitialCameraPosition = glm::vec3(-397.0f, 53.0f, -15.0f);
@@ -214,7 +222,7 @@ private:
     Graphics::PipelineState m_HDRPostProcessPSO = {};
 
 	Graphics::GPUBuffer m_SceneBuffer[Graphics::FRAMES_IN_FLIGHT] = {};
-    Graphics::Buffer m_WaveParametersUBO = {};
+    Graphics::GPUBuffer m_WaveParametersBuffer = {};
 
     Graphics::PipelineState m_ComputeDisplacementPSO = {};
 	Graphics::PipelineState m_DefaultPSO = {};
@@ -332,7 +340,8 @@ private:
         const VkCommandBuffer& commandBuffer, 
         Graphics::PipelineState *pipeline,
         uint32_t dispatchGroupsX, 
-        uint32_t dispatchGroupsY) const;
+        uint32_t dispatchGroupsY,
+        uint32_t dispatchGroupsZ = 1) const;
 //    void DispersionRelationPass(const uint32_t currentFrame, const VkCommandBuffer& commandBuffer, Graphics::PipelineState *pipeline) const;
 
     glm::vec2 CalculateScreenSpaceLightPos(const glm::mat4& Projection, const glm::mat4& View, const glm::vec3& WorldSpaceLightPos);
@@ -462,16 +471,16 @@ void OceanRendering::CreateIFFTResources(bool ImageResizeOnly, const VkCommandBu
     Graphics::GraphicsDevice *gfxDevice = Graphics::GetDevice();
 
     Graphics::ImageDescription ImageDescription = {
-        .Width          = WaveSpectrumParameters.Dimension,
-        .Height         = WaveSpectrumParameters.Dimension,
+        .Width          = WAVE_SPECTRUM_DIMENSION,
+        .Height         = WAVE_SPECTRUM_DIMENSION,
         .MipLevels      = 1,
-        .LayerCount     = 1,
+        .LayerCount     = CASCADED_WAVE_SPECTRUM_COUNT,
         .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32B32A32_FLOAT),
         .Tiling         = VK_IMAGE_TILING_OPTIMAL,
         .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT),
         .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
+        .ViewType       = CASCADED_WAVE_SPECTRUM_COUNT > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
         .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
         .ImageType      = VK_IMAGE_TYPE_2D,
         .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT,
@@ -663,9 +672,9 @@ void OceanRendering::DispersionRelation(const uint32_t currentFrame, const VkCom
     gfxDevice->TransitionImageLayout(commandBuffer, m_WaveDispersionRelationSlopes, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
     gfxDevice->TransitionImageLayout(commandBuffer, m_WaveDispersionRelationJacobian, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
     
-    uint32_t dispersionRelationDispatchGroup = (WaveSpectrumParameters.Dimension /  COMPUTE_SHADER_LOCAL_GROUP_SIZE);
-    ComputePass(currentFrame, commandBuffer, &m_DispersionRelationComputePSO, dispersionRelationDispatchGroup, dispersionRelationDispatchGroup);
+    uint32_t dispersionRelationDispatchGroup = (WAVE_SPECTRUM_DIMENSION /  COMPUTE_SHADER_LOCAL_GROUP_SIZE);
 
+    ComputePass(currentFrame, commandBuffer, &m_DispersionRelationComputePSO, dispersionRelationDispatchGroup, dispersionRelationDispatchGroup, CASCADED_WAVE_SPECTRUM_COUNT);
     gfxDevice->TransitionImageLayout(commandBuffer, m_WaveDispersionRelationHeight, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
     gfxDevice->TransitionImageLayout(commandBuffer, m_WaveDispersionRelationSlopes, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
     gfxDevice->TransitionImageLayout(commandBuffer, m_WaveDispersionRelationJacobian, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
@@ -694,7 +703,7 @@ void OceanRendering::IFFT(
         gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE)
     );
 
-    const uint32_t N = WaveSpectrumParameters.Dimension;
+    const uint32_t N = WAVE_SPECTRUM_DIMENSION;
 
     // Squared images
     const size_t Passes = std::log2(N);
@@ -709,6 +718,7 @@ void OceanRendering::IFFT(
 
     //  - Run a 1D IFFT on all rows independently
     //  - Run a 1D IFFT on all columns independently
+
     for (size_t ExternalPass = 0; ExternalPass < ExternalPasses; ExternalPass++) {
 
         for (size_t CurrentPass = 0; CurrentPass < Passes; CurrentPass++) {
@@ -722,7 +732,6 @@ void OceanRendering::IFFT(
                     Vertical pass | Last overall pass | First overall pass
             */
 
-            FramePushConstants.IFFT_PatchSize = WaveSpectrumParameters.PatchSize;
             FramePushConstants.IFFT_Stage = CurrentPass;
             FramePushConstants.IFFT_PIOverL = (PI / (1 << CurrentPass));
             FramePushConstants.IFFT_Flags = (
@@ -745,7 +754,7 @@ void OceanRendering::IFFT(
 
             vkCmdPushConstants(CommandBuffer, Pipeline.pipelineLayout, VK_SHADER_STAGE_ALL, 0, sizeof(push_constants), &FramePushConstants);
 
-            ComputePass(CurrentFrame, CommandBuffer, 0, DispatchGroup, DispatchGroup); 
+            ComputePass(CurrentFrame, CommandBuffer, 0, DispatchGroup, DispatchGroup, CASCADED_WAVE_SPECTRUM_COUNT); 
 
             uint32_t Temp = WriteBufferIndex;
             WriteBufferIndex = ReadBufferIndex;
@@ -773,7 +782,7 @@ void OceanRendering::CreateWaveComputePassesResources(bool ImageResizeOnly) {
     m_WaveComputePassesInputLayout = {
         .pushConstants = {},
         .bindings = {
-            { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT },           // Wave specific parameters
+            { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT },           // Wave specific parameters
             { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // Wave Spectrum 
             { 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Dispersion relation height storage
             { 3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Dispersion relation slopes storage
@@ -797,7 +806,7 @@ void OceanRendering::CreateWaveComputePassesResources(bool ImageResizeOnly) {
 
     for (int FrameIndex = 0; FrameIndex < Graphics::FRAMES_IN_FLIGHT; FrameIndex++) {
         gfxDevice->CreateDescriptorSet(m_WaveComputePassesSetLayout, m_WaveComputePassesSet[FrameIndex]);
-        gfxDevice->WriteDescriptor(m_WaveComputePassesInputLayout.bindings[0], m_WaveComputePassesSet[FrameIndex], m_WaveParametersUBO);
+        gfxDevice->WriteDescriptor(m_WaveComputePassesInputLayout.bindings[0], m_WaveComputePassesSet[FrameIndex], m_WaveParametersBuffer);
         gfxDevice->WriteDescriptor(m_WaveComputePassesInputLayout.bindings[1], m_WaveComputePassesSet[FrameIndex], m_PhillipsWaveSpectrum);
         gfxDevice->WriteDescriptor(m_WaveComputePassesInputLayout.bindings[2], m_WaveComputePassesSet[FrameIndex], gfxDevice->ConvertResourceStateToImageLayout(ResourceState::UNORDERED_ACCESS), m_WaveDispersionRelationHeight.ImageViews[0], m_WaveDispersionRelationHeight.ImageSampler);
         gfxDevice->WriteDescriptor(m_WaveComputePassesInputLayout.bindings[3], m_WaveComputePassesSet[FrameIndex], gfxDevice->ConvertResourceStateToImageLayout(ResourceState::UNORDERED_ACCESS), m_WaveDispersionRelationSlopes.ImageViews[0], m_WaveDispersionRelationSlopes.ImageSampler);
@@ -810,16 +819,17 @@ void OceanRendering::CreateWaveSpectrum() {
     Graphics::GraphicsDevice *gfxDevice = Graphics::GetDevice();
 
     ImageDescription desc = {
-        .Width          = WaveSpectrumParameters.Dimension,
-        .Height         = WaveSpectrumParameters.Dimension,
+        .Width          = WAVE_SPECTRUM_DIMENSION,
+        .Height         = WAVE_SPECTRUM_DIMENSION,
         .MipLevels      = 1,
-        .LayerCount     = 1,
+        .LayerCount     = CASCADED_WAVE_SPECTRUM_COUNT,
         .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32B32A32_FLOAT),
         .Tiling         = VK_IMAGE_TILING_OPTIMAL,
         .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT),
         .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
+//        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
+        .ViewType       = CASCADED_WAVE_SPECTRUM_COUNT > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
         .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
         .ImageType      = VK_IMAGE_TYPE_2D,
         .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT, 
@@ -851,26 +861,63 @@ void OceanRendering::GenerateAndUploadWaveSpectrumData(Graphics::GPUImage *Targe
 
     Graphics::GraphicsDevice *gfxDevice = Graphics::GetDevice();
 
-    std::vector<glm::vec4> Spectrum = GenerateWaveSpectrum(
-            WaveSpectrumParameters.Dimension, 
-            WaveSpectrumParameters.PatchSize, 
-            WaveSpectrumParameters.SpectrumWindSpeed, 
-            WaveSpectrumParameters.Amplitude, 
-            WaveSpectrumParameters.SmallWaveSuppressionThreshold, 
-            WaveSpectrumParameters.WindDirection);
+    // RGBA * sizeof(float)
+    const size_t BytesPerPixel = 4;
+    // Squared dimension
+    const size_t LayerSize = (static_cast<unsigned long long>(WAVE_SPECTRUM_DIMENSION) * WAVE_SPECTRUM_DIMENSION) * BytesPerPixel;
+
+    const size_t MultilayerImageSize = LayerSize * CASCADED_WAVE_SPECTRUM_COUNT * sizeof(float);
+
+    float* SpectrumFloat = new float[MultilayerImageSize];
+
+    std::array<std::vector<glm::vec4>, CASCADED_WAVE_SPECTRUM_COUNT> Spectrum = {};
+
+    for (size_t SpectrumIndex = 0; SpectrumIndex < CASCADED_WAVE_SPECTRUM_COUNT; SpectrumIndex++) {
+        Spectrum[SpectrumIndex] = GenerateWaveSpectrum(
+                WAVE_SPECTRUM_DIMENSION, 
+                WaveSpectrumParameters[SpectrumIndex].PatchSize, 
+                WaveSpectrumParameters[SpectrumIndex].SpectrumWindSpeed + SpectrumIndex * 2, 
+                WaveSpectrumParameters[SpectrumIndex].Amplitude + SpectrumIndex * 2, 
+                WaveSpectrumParameters[SpectrumIndex].SmallWaveSuppressionThreshold, 
+                WaveSpectrumParameters[SpectrumIndex].WindDirection);
+    
+        assert(Spectrum[SpectrumIndex].size() == (WAVE_SPECTRUM_DIMENSION * WAVE_SPECTRUM_DIMENSION));
+    }
+
+    const size_t RowStride = WAVE_SPECTRUM_DIMENSION * BytesPerPixel;
+    const size_t LayerStride = WAVE_SPECTRUM_DIMENSION * RowStride;
+
+    for (size_t SpectrumIndex = 0; SpectrumIndex < CASCADED_WAVE_SPECTRUM_COUNT; SpectrumIndex++) {
+
+        const size_t LayerOffset = SpectrumIndex * LayerStride;
+
+        for (size_t Y = 0; Y < WAVE_SPECTRUM_DIMENSION; Y++) {
+            for (size_t X = 0; X < WAVE_SPECTRUM_DIMENSION; X++) {
+                const glm::vec4 &SpectrumPixel = Spectrum[SpectrumIndex][X + WAVE_SPECTRUM_DIMENSION * Y];
+
+                size_t FloatIndex = (X * BytesPerPixel) + (Y * RowStride) + LayerOffset;
+
+                SpectrumFloat[FloatIndex++] = SpectrumPixel.r;
+                SpectrumFloat[FloatIndex++] = SpectrumPixel.g;
+                SpectrumFloat[FloatIndex++] = SpectrumPixel.b;
+                SpectrumFloat[FloatIndex++] = SpectrumPixel.a;
+
+            }
+        }
+    }
+
+    gfxDevice->TransitionImageLayout(CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::COPY_DST));
 
     if (!CommandBuffer) {
         // Note: Since we're creating a new image anyway, we don't need to use 
         // frame command buffer to transition the image layout and instead we can 
         // do it with a single time command buffer.
-        gfxDevice->TransitionImageLayout(*Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::COPY_DST));
-        gfxDevice->UploadDataToImage(*Target, Spectrum.data(), sizeof(glm::vec4) * Spectrum.size());
-        gfxDevice->TransitionImageLayout(*Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
+        gfxDevice->UploadDataToImage(*Target, SpectrumFloat, MultilayerImageSize);
     } else {
-        gfxDevice->TransitionImageLayout(*CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::COPY_DST));
-        gfxDevice->UploadDataToImage(*Target, Spectrum.data(), sizeof(glm::vec4) * Spectrum.size());
-        gfxDevice->TransitionImageLayout(*CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
+        gfxDevice->UploadDataToImage(*Target, SpectrumFloat, MultilayerImageSize);
     }
+
+    gfxDevice->TransitionImageLayout(CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
 }
 
 void OceanRendering::CreateDispersionRelationWaveResources(const VkCommandBuffer *CommandBuffer) {
@@ -879,8 +926,8 @@ void OceanRendering::CreateDispersionRelationWaveResources(const VkCommandBuffer
 
     /*
     ImageDescription DispersionRelationHeightDescription = {
-        .Width          = WaveSpectrumParameters.Dimension,
-        .Height         = WaveSpectrumParameters.Dimension,
+        .Width          = WAVE_SPECTRUM_DIMENSION,
+        .Height         = WAVE_SPECTRUM_DIMENSION,
         .MipLevels      = 1,
         .LayerCount     = 1,
         .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32_FLOAT),
@@ -898,16 +945,16 @@ void OceanRendering::CreateDispersionRelationWaveResources(const VkCommandBuffer
     */
 
     ImageDescription DispersionRelationImageDescription = {
-        .Width          = WaveSpectrumParameters.Dimension,
-        .Height         = WaveSpectrumParameters.Dimension,
+        .Width          = WAVE_SPECTRUM_DIMENSION,
+        .Height         = WAVE_SPECTRUM_DIMENSION,
         .MipLevels      = 1,
-        .LayerCount     = 1,
+        .LayerCount     = CASCADED_WAVE_SPECTRUM_COUNT,
         .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32B32A32_FLOAT),
         .Tiling         = VK_IMAGE_TILING_OPTIMAL,
         .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT),
         .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
+        .ViewType       = CASCADED_WAVE_SPECTRUM_COUNT > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
         .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
         .ImageType      = VK_IMAGE_TYPE_2D,
         .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT, 
@@ -958,8 +1005,8 @@ void OceanRendering::CreateIDFTComputeResources(const VkCommandBuffer *CommandBu
 	Graphics::GraphicsDevice* gfxDevice = Graphics::GetDevice();
 
     ImageDescription desc = {
-        .Width          = WaveSpectrumParameters.Dimension,
-        .Height         = WaveSpectrumParameters.Dimension,
+        .Width          = WAVE_SPECTRUM_DIMENSION,
+        .Height         = WAVE_SPECTRUM_DIMENSION,
 //        .Width          = 512,
 //        .Height         = 512,
         .MipLevels      = 1,
@@ -969,7 +1016,7 @@ void OceanRendering::CreateIDFTComputeResources(const VkCommandBuffer *CommandBu
         .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT),
         .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
+        .ViewType       = CASCADED_WAVE_SPECTRUM_COUNT > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
         .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
         .ImageType      = VK_IMAGE_TYPE_2D,
         .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT,
@@ -1172,7 +1219,7 @@ void OceanRendering::StartUp() {
         m_SceneBuffer[i] = gfxDevice->CreateStorageBuffer(sizeof(scene_data));
     }
 
-    m_WaveParametersUBO = gfxDevice->CreateBuffer(sizeof(wave_spectrum_parameters));
+    m_WaveParametersBuffer = gfxDevice->CreateStorageBuffer(sizeof(wave_spectrum_parameters) * CASCADED_WAVE_SPECTRUM_COUNT);
 
     gfxDevice->LoadShader(VK_SHADER_STAGE_VERTEX_BIT, m_VertexShader, "../src/Samples/OceanRendering/vertex.glsl");
     gfxDevice->LoadShader(VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, m_TessellationControlShader, "../src/Samples/OceanRendering/tessellation_control.glsl");
@@ -1400,6 +1447,8 @@ void OceanRendering::CleanUp() {
         gfxDevice->DestroyBuffer(m_SceneBuffer[i]);
     }
 
+    gfxDevice->DestroyBuffer(m_WaveParametersBuffer);
+
     gfxDevice->DestroyDescriptorSetLayout(m_FrameDescriptorSetLayout);
 //    gfxDevice->DestroyDescriptorSetLayout(m_DisplacementDescriptorSetLayout);
 
@@ -1529,7 +1578,11 @@ void OceanRendering::Update(const float constantT, const float deltaT, InputSyst
     }
 
 	gfxDevice->UpdateBuffer(m_SceneBuffer[gfxDevice->GetCurrentFrameIndex()], 0, &SampleSceneData, sizeof(scene_data));
-    gfxDevice->UpdateBuffer(m_WaveParametersUBO, &WaveSpectrumParameters);
+    gfxDevice->UpdateBuffer(m_WaveParametersBuffer, 0, &WaveSpectrumParameters, sizeof(wave_spectrum_parameters) * CASCADED_WAVE_SPECTRUM_COUNT);
+
+    for (size_t WaveSpectrumIndex = 0; WaveSpectrumIndex < CASCADED_WAVE_SPECTRUM_COUNT; WaveSpectrumIndex++) {
+        FramePushConstants.IFFT_PatchSize[WaveSpectrumIndex] = WaveSpectrumParameters[WaveSpectrumIndex].PatchSize;
+    }
 }
 
 void OceanRendering::RenderModel(
@@ -1567,7 +1620,8 @@ void OceanRendering::ComputePass(
     const VkCommandBuffer& commandBuffer, 
     Graphics::PipelineState *pipeline,
     uint32_t dispatchGroupsX, 
-    uint32_t dispatchGroupsY) const {
+    uint32_t dispatchGroupsY,
+    uint32_t dispatchGroupsZ) const {
 
     SCOPED_PROFILER_US(
         pipeline && pipeline->description.Name.size() > 0 
@@ -1583,7 +1637,7 @@ void OceanRendering::ComputePass(
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline->pipeline);
     }
 
-    vkCmdDispatch(commandBuffer, dispatchGroupsX, dispatchGroupsY, 1);
+    vkCmdDispatch(commandBuffer, dispatchGroupsX, dispatchGroupsY, dispatchGroupsZ);
 }
 
 void OceanRendering::RenderScene(const uint32_t currentFrame, const VkCommandBuffer& commandBuffer) {
@@ -1691,7 +1745,7 @@ void OceanRendering::RenderScene(const uint32_t currentFrame, const VkCommandBuf
     gfxDevice->TransitionImageLayout(commandBuffer, m_NormalMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::UNORDERED_ACCESS));
 
     gfxDevice->BindDescriptorSet(m_IFFT_AssembleDescriptorSet, commandBuffer, m_IFFT_AssemblePSO.pipelineLayout, 1, 1, false);
-    ComputePass(currentFrame, commandBuffer, &m_IFFT_AssemblePSO, COMPUTE_DISPATCH_GROUPS, COMPUTE_DISPATCH_GROUPS);
+    ComputePass(currentFrame, commandBuffer, &m_IFFT_AssemblePSO, COMPUTE_DISPATCH_GROUPS, COMPUTE_DISPATCH_GROUPS, CASCADED_WAVE_SPECTRUM_COUNT);
 
     gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
     gfxDevice->TransitionImageLayout(commandBuffer, m_NormalMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
@@ -1832,7 +1886,7 @@ void OceanRendering::RenderUI() {
         wave_spectrum_parameters CurrentParameters = WaveSpectrumParameters;
 
         ImGui::DragFloat("Displacement texture scale", &SampleSceneData.Displacement.y, 0.001f, 0.0f, 10.0f);
-        ImGui::DragInt("Dimension", (int*)&WaveSpectrumParameters.Dimension, 1.0, 10, 2048);
+        ImGui::DragInt("Dimension", (int*)&WAVE_SPECTRUM_DIMENSION, 1.0, 10, 2048);
         ImGui::DragFloat("Patch size", &WaveSpectrumParameters.PatchSize, 1.0f, 0.0f, 2000.0f);
         ImGui::DragFloat("Wind speed", &WaveSpectrumParameters.WindSpeed, 1.0f, 0.0f, 200.0f);
         ImGui::DragFloat("Amplitude", &WaveSpectrumParameters.Amplitude, 0.01f, 0.0f, 200.0f);
@@ -1843,7 +1897,7 @@ void OceanRendering::RenderUI() {
             m_RegenerateIDFTResources = true;
         }
 
-        if (CurrentParameters.Dimension != WaveSpectrumParameters.Dimension) {
+        if (CurrentParameters.Dimension != WAVE_SPECTRUM_DIMENSION) {
             m_ResizeComputeResources = true;
         }
 
@@ -1851,36 +1905,40 @@ void OceanRendering::RenderUI() {
     }
 #endif
 
-  if (m_IFFTWavesEnabled && ImGui::TreeNode("IFFT Wave Settings")) {
+    if (m_IFFTWavesEnabled && ImGui::TreeNode("IFFT Wave Settings")) {
 
-        wave_spectrum_parameters CurrentParameters = WaveSpectrumParameters;
-
+        // Note: Should we have this per wave?
         ImGui::DragFloat("Choppiness Scale Factor", &SampleSceneData.Displacement.x, 0.001f, 0.0f, 10.0f);
         ImGui::DragFloat("Displacement texture scale", &SampleSceneData.Displacement.y, 0.001f, 0.0f, 10.0f);
-        ImGui::DragInt("Dimension", (int*)&WaveSpectrumParameters.Dimension, 1.0, 10, 2048);
-        ImGui::DragFloat("Patch size", &WaveSpectrumParameters.PatchSize, 1.0f, 0.0f, 2000.0f);
-        ImGui::DragFloat("Spectrum Wind speed", &WaveSpectrumParameters.SpectrumWindSpeed, 1.0f, 0.0f, 1000.0f);
-        ImGui::DragFloat("Dispersion Relation Wind speed", &WaveSpectrumParameters.DispersionRelationWindSpeed, 0.1f, 0.0f, 200.0f);
-        ImGui::DragFloat("Amplitude", &WaveSpectrumParameters.Amplitude, 1.0f, 0.0f, 2000.0f);
-        ImGui::DragFloat("Small wave suppression threshold", &WaveSpectrumParameters.SmallWaveSuppressionThreshold, 0.01f, 0.0f, 10.0f);
         ImGui::DragFloat("Foam Bias", &SampleSceneData.Foam.x, 0.0001f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Decay Rate", &SampleSceneData.Foam.y, 0.01f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Threshold", &SampleSceneData.Foam.z, 0.0001f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Add", &SampleSceneData.Foam.w, 0.001f, -10.0f, 10.0f);
-        ImGui::DragFloat2("Wind direction", (float*)&WaveSpectrumParameters.WindDirection, 0.01f, -90.0f, 90.0f);
         ImGui::Checkbox("Horizontal waves enabled", &m_IFFTHorizontalWavesEnabled);
         ImGui::Checkbox("Dispersion Relation enabled", &m_DispersionRelationEnabled);
 
-        if (CurrentParameters != WaveSpectrumParameters) {
-            m_RegenerateIFFTResources = true;
-        }
+        for (size_t WaveSpectrumIndex = 0; WaveSpectrumIndex < CASCADED_WAVE_SPECTRUM_COUNT; WaveSpectrumIndex++) {
+            
+            std::string WaveSpectrumID = "Wave Spectrum ";
 
-        if (CurrentParameters.Dimension != WaveSpectrumParameters.Dimension) {
-            if (WaveSpectrumParameters.Dimension % 2 != 0) {
-                WaveSpectrumParameters.Dimension++;
+            WaveSpectrumID.append(std::to_string(WaveSpectrumIndex));
+
+            if (ImGui::TreeNode(WaveSpectrumID.c_str())) { 
+                wave_spectrum_parameters CurrentParameters = WaveSpectrumParameters[WaveSpectrumIndex];
+
+                ImGui::DragFloat("Patch size",                          &WaveSpectrumParameters[WaveSpectrumIndex].PatchSize, 1.0f, 0.0f, 2000.0f);
+                ImGui::DragFloat("Spectrum Wind speed",                 &WaveSpectrumParameters[WaveSpectrumIndex].SpectrumWindSpeed, 1.0f, 0.0f, 1000.0f);
+                ImGui::DragFloat("Dispersion Relation Wind speed",      &WaveSpectrumParameters[WaveSpectrumIndex].DispersionRelationWindSpeed, 0.1f, 0.0f, 200.0f);
+                ImGui::DragFloat("Amplitude",                           &WaveSpectrumParameters[WaveSpectrumIndex].Amplitude, 1.0f, 0.0f, 2000.0f);
+                ImGui::DragFloat("Small wave suppression threshold",    &WaveSpectrumParameters[WaveSpectrumIndex].SmallWaveSuppressionThreshold, 0.01f, 0.0f, 10.0f);
+                ImGui::DragFloat2("Wind direction",                     (float*)&WaveSpectrumParameters[WaveSpectrumIndex].WindDirection, 0.01f, -90.0f, 90.0f);
+
+                if (CurrentParameters != WaveSpectrumParameters[WaveSpectrumIndex]) {
+                    m_RegenerateIFFTResources = true;
+                }
+
+                ImGui::TreePop();
             }
-
-            m_ResizeIFFTResources = true;
         }
 
         ImGui::TreePop();

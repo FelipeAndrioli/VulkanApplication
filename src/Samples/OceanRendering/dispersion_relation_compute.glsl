@@ -1,6 +1,8 @@
 #version 450 
 
-layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
+
+layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     mat4 projection;
@@ -44,22 +46,24 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fresnel_grazing_angle;
 } scene_gpu_data;
 
-layout (set = 1, binding = 0) uniform wave_spectrum_parameters {
-    mat4 extra[3];
-    vec4 extra1[2];
+struct wave_spectrum_parameters {
     vec2 wind_direction;
-    int dimension;
     float patch_size;
     float spectrum_wind_speed;
     float dispersion_relation_wind_speed;
     float amplitude;
     float small_wave_suppression_threshold;
+};
+
+
+layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {
+    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
 } wave_parameters;
 
-layout (set = 1, binding = 1) uniform sampler2D wave_spectrum_image;
-layout (rgba32f, set = 1, binding = 2) uniform writeonly image2D dispersion_relation_ws;
-layout (rgba32f, set = 1, binding = 3) uniform writeonly image2D dispersion_relation_slope;
-layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D dispersion_relation_jacobian_ws;
+layout (set = 1, binding = 1) uniform sampler2DArray wave_spectrum_image;
+layout (rgba32f, set = 1, binding = 2) uniform writeonly image2DArray dispersion_relation_ws;
+layout (rgba32f, set = 1, binding = 3) uniform writeonly image2DArray dispersion_relation_slope;
+layout (rgba32f, set = 1, binding = 4) uniform writeonly image2DArray dispersion_relation_jacobian_ws;
 
 #define PI 3.14159265359f
 #define G 9.81f
@@ -67,14 +71,17 @@ layout (rgba32f, set = 1, binding = 4) uniform writeonly image2D dispersion_rela
 void main() {
 
     ivec2 pixel_coord = ivec2(gl_GlobalInvocationID.xy);
-    ivec2 image_size = textureSize(wave_spectrum_image, 0);
+    int layer = int(gl_GlobalInvocationID.z);
+    ivec3 uv_layer = ivec3(pixel_coord, layer);
+
+    ivec2 image_size = textureSize(wave_spectrum_image, 0).xy;
 
     if (pixel_coord.x >= image_size.x || pixel_coord.y >= image_size.y) {
         return;
     }
 
     // Note: For texture fetching using integers we must use 'texelFetch'.
-    vec4 wave_spectrum = texelFetch(wave_spectrum_image, pixel_coord, 0);
+    vec4 wave_spectrum = texelFetch(wave_spectrum_image, uv_layer, 0);
     vec2 h0 = wave_spectrum.xy;
     vec2 h0_conj = wave_spectrum.zw;
 
@@ -101,7 +108,7 @@ void main() {
     */
 
     vec2 n = vec2(pixel_coord) - (image_size * 0.5);
-    vec2 k = (2.0 * PI * n) / wave_parameters.patch_size;
+    vec2 k = (2.0 * PI * n) / wave_parameters.parameters[layer].patch_size;
 
     float k_length = length(k);
 
@@ -118,7 +125,7 @@ void main() {
     //  w(k) = sqrt(gk)
 
     float W = sqrt(G * k_length);
-    float phase = W * scene_gpu_data.time * wave_parameters.dispersion_relation_wind_speed;
+    float phase = W * scene_gpu_data.time * wave_parameters.parameters[layer].dispersion_relation_wind_speed;
 
     // we can't simply use 'exp' because it would handle the exponential as a 
     // normal number instead of a complex number, therefore we need to break 
@@ -178,7 +185,7 @@ void main() {
     vec2 Dy_dy_freq = h_t * (k.y * k_norm.y);
     vec2 Dx_dy_freq = h_t * (k.x * k_norm.y);
 
-    imageStore(dispersion_relation_ws, pixel_coord, vec4(h_t, Dx_dx_freq));
-    imageStore(dispersion_relation_jacobian_ws, pixel_coord, vec4(Dy_dy_freq, Dx_dy_freq));
-    imageStore(dispersion_relation_slope, pixel_coord, vec4(slope_x, slope_y));
+    imageStore(dispersion_relation_ws, uv_layer, vec4(h_t, Dx_dx_freq));
+    imageStore(dispersion_relation_jacobian_ws, uv_layer, vec4(Dy_dy_freq, Dx_dy_freq));
+    imageStore(dispersion_relation_slope, uv_layer, vec4(slope_x, slope_y));
 }

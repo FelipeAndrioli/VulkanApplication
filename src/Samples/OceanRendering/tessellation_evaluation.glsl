@@ -1,8 +1,8 @@
 #version 450
 
-
 #define PI 3.14159265359
 #define MAX_WAVES 32
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
 
 //layout(quads, equal_spacing, cw) in;
 //layout(quads, fractional_odd_spacing, cw) in;
@@ -60,8 +60,8 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
 
 //layout (set = 0, binding = 1) uniform sampler2D displacement_map;
 //layout (set = 0, binding = 2) uniform sampler2D normal_map;
-layout (set = 0, binding = 4) uniform sampler2D ifft_displacement;      // R -> Displacement X, G -> Displacement Y, B -> Displacement Z
-layout (set = 0, binding = 5) uniform sampler2D ifft_slopes;            // R -> Slope X, G -> Foam, B -> Slope Z
+layout (set = 0, binding = 4) uniform sampler2DArray ifft_displacement;      // R -> Displacement X, G -> Displacement Y, B -> Displacement Z
+layout (set = 0, binding = 5) uniform sampler2DArray ifft_slopes;            // R -> Slope X, G -> Foam, B -> Slope Z
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -440,27 +440,34 @@ void main() {
 
     if (ifft_waves_enabled) {
         float scale = scene_gpu_data.displacement.y;
-       
+        float choppiness_factor = scene_gpu_data.displacement.x;
+
         vec2 tex_coords = interpolated_pos.xz * scale;
-       
-        vec4 displacement = texture(ifft_displacement, tex_coords);
+        out_uv = tex_coords;
+
+        vec4 displacement = vec4(0.0);
+        vec4 slopes = vec4(0.0);
+
+        for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
+           
+            displacement += texture(ifft_displacement, vec3(tex_coords, float(wave_spectrum_index)));
+
+            if (!generate_normal_per_fragment) {
+                slopes += texture(ifft_slopes, vec3(tex_coords, float(wave_spectrum_index)));
+            }
+
+            interpolated_pos.y = displacement.g;
+        }
 
         if (ifft_horizontal_waves_enabled) {
-            float choppiness_factor = scene_gpu_data.displacement.x;
-
             interpolated_pos.x += (displacement.r * choppiness_factor);
             interpolated_pos.z += (displacement.b * choppiness_factor);
         }
 
         if (!generate_normal_per_fragment) {
-            vec4 slopes = texture(ifft_slopes, tex_coords);
             out_normal = vec3(-slopes.r, 1.0, -slopes.b);
             out_normal = mat3(push_constants.model) * out_normal;
         }
-
-        out_uv = tex_coords;
-
-        interpolated_pos.y = displacement.g;
     }
 
     out_world_space_position = vec3(push_constants.model * interpolated_pos);

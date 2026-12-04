@@ -1,6 +1,8 @@
 #version 450
 
-layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
+
+layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     mat4 projection;
@@ -44,14 +46,17 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fresnel_grazing_angle;
 } scene_gpu_data;
 
-layout (set = 1, binding = 0) uniform sampler2D ifft_result_0;
-layout (set = 1, binding = 1) uniform sampler2D ifft_result_1;
-layout (rgba32f, set = 1, binding = 2) uniform writeonly image2D displacement_map;
-layout (rgba32f, set = 1, binding = 3) uniform image2D normal_foam_map;
+layout (set = 1, binding = 0) uniform sampler2DArray ifft_result_0;
+layout (set = 1, binding = 1) uniform sampler2DArray ifft_result_1;
+layout (rgba32f, set = 1, binding = 2) uniform writeonly image2DArray displacement_map;
+layout (rgba32f, set = 1, binding = 3) uniform image2DArray normal_foam_map;
 
 void main() {
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
-   
+    int layer = int(gl_GlobalInvocationID.z);
+
+    ivec3 uv_layer = ivec3(uv, layer);
+
     int displacement_map_size = imageSize(displacement_map).x;
     int normal_map_size = imageSize(normal_foam_map).x;
 
@@ -59,8 +64,8 @@ void main() {
         return;
     }
 
-    vec4 result_0 = texelFetch(ifft_result_0, uv, 0);
-    vec4 result_1 = texelFetch(ifft_result_1, uv, 0);
+    vec4 result_0 = texelFetch(ifft_result_0, uv_layer, 0);
+    vec4 result_1 = texelFetch(ifft_result_1, uv_layer, 0);
 
     float displacement_x = result_1.r;
     float displacement_y = result_0.r;
@@ -76,7 +81,7 @@ void main() {
     float foam_threshold = scene_gpu_data.foam.z;
     float foam_add = scene_gpu_data.foam.w;
 
-    float previous_foam = imageLoad(normal_foam_map, uv).g * scene_gpu_data.displacement.x;
+    float previous_foam = imageLoad(normal_foam_map, uv_layer).g * scene_gpu_data.displacement.x;
 
 //    float foam = previous_foam * exp(-foam_decay_rate * scene_gpu_data.delta_time);
     float foam = previous_foam * exp(-foam_decay_rate);
@@ -92,6 +97,6 @@ void main() {
     float slope_x = result_0.b;
     float slope_z = result_0.a;
 
-    imageStore(displacement_map, uv, vec4(displacement_x, displacement_y, displacement_z, 1.0));
-    imageStore(normal_foam_map, uv, vec4(slope_x, foam, slope_z, 1.0));
+    imageStore(displacement_map, uv_layer, vec4(displacement_x, displacement_y, displacement_z, 1.0));
+    imageStore(normal_foam_map, uv_layer, vec4(slope_x, foam, slope_z, 1.0));
 }

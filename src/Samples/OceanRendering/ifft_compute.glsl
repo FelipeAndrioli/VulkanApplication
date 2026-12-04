@@ -1,11 +1,13 @@
 #version 450
 
-layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+#define CASCADED_WAVE_SPECTRUM_COUNT 2
 
-layout (set = 1, binding = 0) uniform sampler2D first_pass_source;
-layout (set = 1, binding = 1) uniform sampler2D source_image;
-layout (rgba32f, set = 1, binding = 2) uniform writeonly image2D target_image;
-layout (set = 1, binding = 3, rgba32f) uniform image2D result_image;
+layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
+
+layout (set = 1, binding = 0) uniform sampler2DArray first_pass_source;
+layout (set = 1, binding = 1) uniform sampler2DArray source_image;
+layout (rgba32f, set = 1, binding = 2) uniform writeonly image2DArray target_image;
+layout (set = 1, binding = 3, rgba32f) uniform image2DArray result_image;
 
 // TODO: move ifft specifics to a separate push constants/buffer
 layout (push_constant) uniform PushConstants {
@@ -14,7 +16,7 @@ layout (push_constant) uniform PushConstants {
     int stage;
     int flags;
     float pi_over_L;
-    float patch_size;
+    float patch_size[CASCADED_WAVE_SPECTRUM_COUNT];
 } ifft_push_constants;
 
 #define PI 3.14159265359f
@@ -27,6 +29,7 @@ void main() {
     bool result_in_first_half   = bool(ifft_push_constants.flags & (1 << 3));
 
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
+    int layer = int(gl_GlobalInvocationID.z);
    
     int N = imageSize(target_image).x;
 
@@ -57,13 +60,16 @@ void main() {
     vec4 val0;
     vec4 val1;
 
+    ivec3 read_uv_layer0 = ivec3(read_uv0, layer);
+    ivec3 read_uv_layer1 = ivec3(read_uv1, layer);
+
     if (first_pass) {
-        val0 = texelFetch(first_pass_source, read_uv0, 0);
-        val1 = texelFetch(first_pass_source, read_uv1, 0);
+        val0 = texelFetch(first_pass_source, read_uv_layer0, 0);
+        val1 = texelFetch(first_pass_source, read_uv_layer1, 0);
 
     } else {
-        val0 = texelFetch(source_image, read_uv0, 0);
-        val1 = texelFetch(source_image, read_uv1, 0);
+        val0 = texelFetch(source_image, read_uv_layer0, 0);
+        val1 = texelFetch(source_image, read_uv_layer1, 0);
     }
 
     // compute twiddle factor for IFFT (positive exponent angle)
@@ -97,6 +103,8 @@ void main() {
         result = val0 - twiddled_val1;
     }
 
+    ivec3 uv_layer = ivec3(uv, layer);
+
     if (last_pass) {
         result *= (1.0 / float(N * N)); 
 
@@ -107,7 +115,7 @@ void main() {
         float final_x = result.x * sign_flip;
         float final_y = result.z * sign_flip;
 
-        vec4 texel_value = imageLoad(result_image, uv);
+        vec4 texel_value = imageLoad(result_image, uv_layer);
 
         if (result_in_first_half) {
             texel_value.r = final_x;
@@ -117,8 +125,8 @@ void main() {
             texel_value.a = final_y;
         }
 
-        imageStore(result_image, uv, texel_value);
+        imageStore(result_image, uv_layer, texel_value);
     } else {
-        imageStore(target_image, uv, result);
+        imageStore(target_image, uv_layer, result);
     }
 }

@@ -2,12 +2,12 @@
 
 layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
-layout (set = 1, binding = 0) uniform sampler2D wave_spectrum;
-layout (set = 1, binding = 1) uniform sampler2D dispersion_relation;
-layout (set = 1, binding = 2) uniform sampler2D dispersion_relation_slope;
-layout (set = 1, binding = 3) uniform sampler2D dispersion_relation_jacobian;
-layout (set = 1, binding = 4) uniform sampler2D source_image;
-layout (rgba32f, set = 1, binding = 5) uniform writeonly image2D target_image;
+layout (set = 1, binding = 0) uniform sampler2DArray wave_spectrum;
+layout (set = 1, binding = 1) uniform sampler2DArray dispersion_relation;
+layout (set = 1, binding = 2) uniform sampler2DArray dispersion_relation_slope;
+layout (set = 1, binding = 3) uniform sampler2DArray dispersion_relation_jacobian;
+layout (set = 1, binding = 4) uniform sampler2DArray source_image;
+layout (rgba32f, set = 1, binding = 5) uniform writeonly image2DArray target_image;
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -27,6 +27,7 @@ void main() {
     bool vertical   = bool(ifft_push_constants.flags & (1 << 2));
 
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
+    int layer = int(gl_GlobalInvocationID.z);
    
     int N = imageSize(target_image).x;
 
@@ -57,14 +58,17 @@ void main() {
     vec4 val0;
     vec4 val1;
 
+    ivec3 read_uv_layer0 = ivec3(read_uv0, layer);
+    ivec3 read_uv_layer1 = ivec3(read_uv1, layer);
+
     if (first_pass) {
         // dispersion_relation_slope rg -> Slope X
         // dispersion_relation_slope ba -> Slope Y
-        val0 = texelFetch(dispersion_relation_slope, read_uv0, 0);
-        val1 = texelFetch(dispersion_relation_slope, read_uv1, 0);
+        val0 = texelFetch(dispersion_relation_slope, read_uv_layer0, 0);
+        val1 = texelFetch(dispersion_relation_slope, read_uv_layer1, 0);
     } else {
-        val0 = texelFetch(source_image, read_uv0, 0);
-        val1 = texelFetch(source_image, read_uv1, 0);
+        val0 = texelFetch(source_image, read_uv_layer0, 0);
+        val1 = texelFetch(source_image, read_uv_layer1, 0);
     }
 
     // compute twiddle factor for IFFT (positive exponent angle)
@@ -97,6 +101,8 @@ void main() {
         result = val0 - twiddled_val1;
     }
 
+    ivec3 uv_layer = ivec3(uv, layer);
+
     if (last_pass) {
         result *= (1.0 / float(N * N)); 
   
@@ -107,8 +113,8 @@ void main() {
         float slope_x = result.x * sign_flip;
         float slope_z = result.z * sign_flip;
 
-        imageStore(target_image, uv, vec4(slope_x, slope_z, 0.0, 1.0));
+        imageStore(target_image, uv_layer, vec4(slope_x, slope_z, 0.0, 1.0));
     } else {
-        imageStore(target_image, uv, result);
+        imageStore(target_image, uv_layer, result);
     }
 }
