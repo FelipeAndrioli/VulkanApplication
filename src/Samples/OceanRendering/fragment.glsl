@@ -1,7 +1,7 @@
 #version 450
 
 #define MAX_WAVES 32
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
 //layout (location = 0) in vec3 in_frag_color;
 layout (location = 0) in vec3 in_frag_normal;

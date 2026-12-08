@@ -1,8 +1,8 @@
 #version 450
 
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
-layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
+layout (local_size_x = 16, local_size_y = 16, local_size_z = CASCADED_WAVE_SPECTRUM_COUNT) in;
 
 layout (set = 1, binding = 0) uniform sampler2DArray first_pass_source;
 layout (set = 1, binding = 1) uniform sampler2DArray source_image;

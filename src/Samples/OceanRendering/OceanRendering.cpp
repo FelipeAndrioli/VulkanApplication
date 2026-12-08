@@ -18,7 +18,7 @@
 
 #define PI 3.14159265359
 #define WAVES_COUNT 32
-#define TEST_PARAMETERS_ENABLED
+//#define TEST_PARAMETERS_ENABLED
 
 #ifdef TEST_PARAMETERS_ENABLED
 #define QUAD_GRID_VERTEX_COUNT 40
@@ -34,7 +34,7 @@
 #define COMPUTE_DISPATCH_GROUPS (DISPLACEMENT_MAP_DIMENSION / COMPUTE_SHADER_LOCAL_GROUP_SIZE)
 
 #define WAVE_SPECTRUM_DIMENSION 256
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
 // Note: Dispatch group counts should be computed by <target computations size> / <shader local group size> 
 
@@ -104,8 +104,8 @@ public:
         alignas(16) glm::vec4 WaterColor = glm::vec4(0.00858454f, 0.105058f, 0.0814091f, 0.0f);     // w is empty 
 		alignas(16) glm::vec4 Sun = glm::vec4(0.0f, 0.0f, 0.05f, 5.0f);                             // xy -> pos; z -> radius; w -> strength
 		alignas(16) glm::vec4 ViewerPosition = glm::vec4(0.0f);
-        alignas(16) glm::vec4 Displacement = glm::vec4(2.0f, 0.009f, 0.0f, 0.0f);                   // x -> choppiness scale factor, y -> height map scale factor 
-        alignas(16) glm::vec4 Foam = glm::vec4(0.099f, 5.0f, 0.0996f, 0.91f);                       // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
+        alignas(16) glm::vec4 Displacement = glm::vec4(2.0f, 0.002f, 0.0f, 0.0f);                   // x -> choppiness scale factor, y -> height map scale factor 
+        alignas(16) glm::vec4 Foam = glm::vec4(0.101f, 5.0f, 0.0996f, 0.91f);                       // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
         alignas(16) glm::vec4 LocalSpaceCameraFrustumPlanes[6] = {};
         alignas(4) int Flags = 0;
         alignas(4) int WaveCount = WAVES_COUNT;
@@ -121,7 +121,7 @@ public:
         alignas(4) float WaterDepth = 16.5f;
         alignas(4) float SineFBMAmplitude = 0.3f;
         alignas(4) float SineFBMFrequency = 0.05f;
-        alignas(4) float SineFBMAmplitudeMultiplier = 0.780f; // must be smaller than 1.0
+        alignas(4) float SineFBMWaveAmplitudeMultiplier = 0.780f; // must be smaller than 1.0
         alignas(4) float SineFBMFrequencyMultiplier = 1.315;  // must be greater than 1.0
 //        alignas(4) float TessellationMinThreshold = 40.0f;
         alignas(4) float TessellationMinThreshold = 100.0f;
@@ -154,6 +154,7 @@ public:
         alignas(4) float DispersionRelationWindSpeed = 8.0f;
         alignas(4) float Amplitude = 29.0f;
         alignas(4) float SmallWaveSuppressionThreshold = 0.01f;
+        alignas(4) float Choppiness = 2.0f;
 
         bool operator !=(const wave_spectrum_parameters& Other) {
             return (PatchSize != Other.PatchSize
@@ -161,6 +162,7 @@ public:
                 || DispersionRelationWindSpeed != Other.DispersionRelationWindSpeed
                 || Amplitude != Other.Amplitude
                 || SmallWaveSuppressionThreshold != Other.SmallWaveSuppressionThreshold
+                || Choppiness != Other.Choppiness
                 || WindDirection != Other.WindDirection);
         }
 
@@ -290,6 +292,7 @@ private:
 
     float m_SkyboxCubeSize = 2000.0f;
     float m_SkyboxRotation = 234.0f;
+    float WaveAmplitudeMultiplier = 10.0f;
 
     bool m_RenderWireframe = false;
     bool m_DebugRenderNormals = false;
@@ -356,7 +359,166 @@ private:
         const Graphics::PipelineState &Pipeline,
         std::array<VkDescriptorSet, 2> PassDescriptorSets,
         const bool ResultInFirstHalf);
+
+    void GenerateWaveSpectrumParameters();
 };
+
+void OceanRendering::GenerateWaveSpectrumParameters() {
+#define MODERATE_WAVES 
+
+    const float WaveAmplitudeMultiplier = 25.0f;
+
+#ifdef CALM_WAVES
+    SampleSceneData.Foam.z = 0.25f; 
+
+    WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 2.0f;
+    WaveSpectrumParameters[0].SpectrumWindSpeed             = 10.0f;
+    WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
+    WaveSpectrumParameters[0].Amplitude                     = 3.0f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[0].PatchSize                     = 250.0f;
+    WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(0.80f, 0.60f));
+    WaveSpectrumParameters[0].Choppiness                    = 0.80f;
+
+    WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.45f;
+    WaveSpectrumParameters[1].SpectrumWindSpeed             = 7.5f;
+    WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.0f;
+    WaveSpectrumParameters[1].Amplitude                     = 4.5f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[1].PatchSize                     = 55.0f;
+    WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(0.85f, 0.52f));
+    WaveSpectrumParameters[1].Choppiness                    = 0.65f;
+
+    WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.10f;
+    WaveSpectrumParameters[2].SpectrumWindSpeed             = 5.0f;
+    WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.05f;
+    WaveSpectrumParameters[2].Amplitude                     = 6.5f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[2].PatchSize                     = 12.0f;
+    WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(0.90f, 0.43f));
+    WaveSpectrumParameters[2].Choppiness                    = 0.45f;
+
+    WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.025f;
+    WaveSpectrumParameters[3].SpectrumWindSpeed             = 2.5f;
+    WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 8.10f;
+    WaveSpectrumParameters[3].Amplitude                     = 9.0f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[3].PatchSize                     = 2.5f;
+    WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(0.95f, 0.31f));
+    WaveSpectrumParameters[3].Choppiness                    = 0.25f;
+#endif
+
+#ifdef MODERATE_WAVES
+    SampleSceneData.Foam.z = 0.16f; 
+
+    WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 3.0f;
+    WaveSpectrumParameters[0].SpectrumWindSpeed             = 20.0f;
+    WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
+    WaveSpectrumParameters[0].Amplitude                     = 4.5f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[0].PatchSize                     = 400.0f;
+    WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(0.707f, 0.707f));
+    WaveSpectrumParameters[0].Choppiness                    = 1.20f;
+
+    WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.65f;
+    WaveSpectrumParameters[1].SpectrumWindSpeed             = 15.0f;
+    WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.05f;
+    WaveSpectrumParameters[1].Amplitude                     = 6.5f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[1].PatchSize                     = 85.0f;
+    WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(0.78f, 0.62f));
+    WaveSpectrumParameters[1].Choppiness                    = 0.95f;
+
+    WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.14f;
+    WaveSpectrumParameters[2].SpectrumWindSpeed             = 10.0f;
+    WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.10f;
+    WaveSpectrumParameters[2].Amplitude                     = 9.0f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[2].PatchSize                     = 18.0f;
+    WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(0.85f, 0.52f));
+    WaveSpectrumParameters[2].Choppiness                    = 0.65f;
+
+    WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.030f;
+    WaveSpectrumParameters[3].SpectrumWindSpeed             = 5.0f;
+    WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 8.15f;
+    WaveSpectrumParameters[3].Amplitude                     = 12.5f * WaveAmplitudeMultiplier;
+    WaveSpectrumParameters[3].PatchSize                     = 3.5f;
+    WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(0.92f, 0.39f));
+    WaveSpectrumParameters[3].Choppiness                    = 0.35f;
+#endif
+
+
+#ifdef ROUGH_WAVES
+
+    SampleSceneData.Displacement.y = 0.002f;
+
+    SampleSceneData.Foam.z = 0.112;
+    SampleSceneData.Foam.w = 0.910;
+
+    WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 0.8f;
+    WaveSpectrumParameters[0].SpectrumWindSpeed             = 30.0f;
+    WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 7.0f;
+    WaveSpectrumParameters[0].Amplitude                     = 500.0f;
+    WaveSpectrumParameters[0].PatchSize                     = 1000.0f;
+    WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(1.00f, 0.00f));
+    WaveSpectrumParameters[0].Choppiness                    = 1.50f;
+
+    WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.6f;
+    WaveSpectrumParameters[1].SpectrumWindSpeed             = 24.0f;
+    WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 7.05f;
+    WaveSpectrumParameters[1].Amplitude                     = 100.0f;
+    WaveSpectrumParameters[1].PatchSize                     = 750.0f;
+    WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(0.96f, -0.28f));
+    WaveSpectrumParameters[1].Choppiness                    = 1.0f;
+
+    WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.1f;
+    WaveSpectrumParameters[2].SpectrumWindSpeed             = 18.0f;
+    WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 7.15f;
+    WaveSpectrumParameters[2].Amplitude                     = 50.0f;
+    WaveSpectrumParameters[2].PatchSize                     = 500.0f;
+    WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(0.88f, 0.47f));
+    WaveSpectrumParameters[2].Choppiness                    = 0.80f;
+
+    WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.040f;
+    WaveSpectrumParameters[3].SpectrumWindSpeed             = 10.0f;
+    WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 7.20f;
+    WaveSpectrumParameters[3].Amplitude                     = 25.0f;
+    WaveSpectrumParameters[3].PatchSize                     = 50.0f;
+    WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(0.98f, -0.19f));
+    WaveSpectrumParameters[3].Choppiness                    = 0.40f;
+#endif
+
+
+#ifdef STORM_WAVES
+    SampleSceneData.Foam.z = 0.085f; 
+
+    WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 1.80f; // Lowered from 6.5f to keep crisp swell peaks
+    WaveSpectrumParameters[0].SpectrumWindSpeed             = 62.0f; // Raised to fill the patch with steep, long-period swells
+    WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
+    WaveSpectrumParameters[0].Amplitude                     = 14.0f * WaveAmplitudeMultiplier; // 350.0f (Dominant vertical energy)
+    WaveSpectrumParameters[0].PatchSize                     = 700.0f; // Tightened from 900m for steeper wave slopes
+    WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(-0.85f, 0.52f));
+    WaveSpectrumParameters[0].Choppiness                    = 1.85f;
+
+    WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.45f; // ~0.65x texel size
+    WaveSpectrumParameters[1].SpectrumWindSpeed             = 42.0f;
+    WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.10f;
+    WaveSpectrumParameters[1].Amplitude                     = 9.5f * WaveAmplitudeMultiplier;  // 237.5f
+    WaveSpectrumParameters[1].PatchSize                     = 175.0f;
+    WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(-0.78f, 0.62f));
+    WaveSpectrumParameters[1].Choppiness                    = 1.65f; // Boosted for sharp mid-scale crests
+
+    WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.10f; // ~0.65x texel size
+    WaveSpectrumParameters[2].SpectrumWindSpeed             = 28.0f;
+    WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.20f;
+    WaveSpectrumParameters[2].Amplitude                     = 5.0f * WaveAmplitudeMultiplier;  // 125.0f
+    WaveSpectrumParameters[2].PatchSize                     = 40.0f;
+    WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(-0.90f, 0.44f));
+    WaveSpectrumParameters[2].Choppiness                    = 1.45f; // Boosted from 0.95f to turn bumps into jagged chop
+
+    WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.020f; // ~0.65x texel size
+    WaveSpectrumParameters[3].SpectrumWindSpeed             = 16.0f;
+    WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 1.25f;
+    WaveSpectrumParameters[3].Amplitude                     = 2.2f * WaveAmplitudeMultiplier;  // 55.0f (Kept low so ripples don't blur larger peaks)
+    WaveSpectrumParameters[3].PatchSize                     = 8.0f;
+    WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(-0.82f, 0.57f));
+    WaveSpectrumParameters[3].Choppiness                    = 1.25f; // Boosted from 0.45f for crisp micro-facets
+#endif
+
+}
 
 void OceanRendering::WriteIFFTDescriptorSets(const VkCommandBuffer *CommandBuffer) {
 
@@ -547,10 +709,11 @@ void OceanRendering::CreateIFFTResources(bool ImageResizeOnly, const VkCommandBu
     m_IFFT_AssembleInputLayout = {
         .pushConstants = {},
         .bindings = {
-            { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // IFFT Result 0
-            { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // IFFT Result 1
-            { 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Resulting Height Map (R -> Displacement X, G -> Height, B -> Displacement Z, A -> 1)
-            { 3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Resulting Normal Map (R -> Slope X, G -> Jacobian, B -> Slope Z, A -> 1);
+            { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT },           // Wave parameters
+            { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // IFFT Result 0
+            { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // IFFT Result 1
+            { 3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Resulting Height Map (R -> Displacement X, G -> Height, B -> Displacement Z, A -> 1)
+            { 4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Resulting Normal Map (R -> Slope X, G -> Jacobian, B -> Slope Z, A -> 1);
         }
     };
 
@@ -564,22 +727,24 @@ void OceanRendering::CreateIFFTResources(bool ImageResizeOnly, const VkCommandBu
         gfxDevice->TransitionImageLayout(CommandBuffer, m_IFFT_Result[0], gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
         gfxDevice->TransitionImageLayout(CommandBuffer, m_IFFT_Result[1], gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
 
+        gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[0], m_IFFT_AssembleDescriptorSet, m_WaveParametersBuffer);
+
         gfxDevice->WriteDescriptor(
-            m_IFFT_AssembleInputLayout.bindings[0], 
+            m_IFFT_AssembleInputLayout.bindings[1], 
             m_IFFT_AssembleDescriptorSet, 
             gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE),
             m_IFFT_Result[0].ImageViews[0],
             m_IFFT_Result[0].ImageSampler);
 
         gfxDevice->WriteDescriptor(
-            m_IFFT_AssembleInputLayout.bindings[1], 
+            m_IFFT_AssembleInputLayout.bindings[2], 
             m_IFFT_AssembleDescriptorSet, 
             gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE),
             m_IFFT_Result[1].ImageViews[0],
             m_IFFT_Result[1].ImageSampler);
 
-        gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[2], m_IFFT_AssembleDescriptorSet, m_DisplacementMap);
-        gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[3], m_IFFT_AssembleDescriptorSet, m_NormalMap);
+        gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[3], m_IFFT_AssembleDescriptorSet, m_DisplacementMap);
+        gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[4], m_IFFT_AssembleDescriptorSet, m_NormalMap);
 
         WriteIFFTDescriptorSets(CommandBuffer);
 
@@ -602,10 +767,11 @@ void OceanRendering::CreateIFFTResources(bool ImageResizeOnly, const VkCommandBu
 
     gfxDevice->CreateDescriptorSet(m_IFFT_AssembleDescriptorSetLayout, m_IFFT_AssembleDescriptorSet);
 
-    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[0], m_IFFT_AssembleDescriptorSet, m_IFFT_Result[0]);
-    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[1], m_IFFT_AssembleDescriptorSet, m_IFFT_Result[1]);
-    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[2], m_IFFT_AssembleDescriptorSet, m_DisplacementMap);
-    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[3], m_IFFT_AssembleDescriptorSet, m_NormalMap);
+    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[0], m_IFFT_AssembleDescriptorSet, m_WaveParametersBuffer);
+    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[1], m_IFFT_AssembleDescriptorSet, m_IFFT_Result[0]);
+    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[2], m_IFFT_AssembleDescriptorSet, m_IFFT_Result[1]);
+    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[3], m_IFFT_AssembleDescriptorSet, m_DisplacementMap);
+    gfxDevice->WriteDescriptor(m_IFFT_AssembleInputLayout.bindings[4], m_IFFT_AssembleDescriptorSet, m_NormalMap);
 
     WriteIFFTDescriptorSets(CommandBuffer);
 
@@ -787,7 +953,6 @@ void OceanRendering::CreateWaveComputePassesResources(bool ImageResizeOnly) {
             { 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Dispersion relation height storage
             { 3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Dispersion relation slopes storage
             { 4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // Dispersion relation jacobian storage
-                                                                                                //                { 4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },            // IFFT
         }
     };
 
@@ -876,8 +1041,8 @@ void OceanRendering::GenerateAndUploadWaveSpectrumData(Graphics::GPUImage *Targe
         Spectrum[SpectrumIndex] = GenerateWaveSpectrum(
                 WAVE_SPECTRUM_DIMENSION, 
                 WaveSpectrumParameters[SpectrumIndex].PatchSize, 
-                WaveSpectrumParameters[SpectrumIndex].SpectrumWindSpeed + SpectrumIndex * 2, 
-                WaveSpectrumParameters[SpectrumIndex].Amplitude + SpectrumIndex * 2, 
+                WaveSpectrumParameters[SpectrumIndex].SpectrumWindSpeed, 
+                WaveSpectrumParameters[SpectrumIndex].Amplitude, 
                 WaveSpectrumParameters[SpectrumIndex].SmallWaveSuppressionThreshold, 
                 WaveSpectrumParameters[SpectrumIndex].WindDirection);
     
@@ -1301,6 +1466,7 @@ void OceanRendering::StartUp() {
 			{ 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT },	                                                    // Offscreen pass depth result texture
 			{ 4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT },	                                    // Displacement X, Displacement Y, Displacement Z 
 			{ 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT | VK_SHADER_STAGE_FRAGMENT_BIT },	    // Slope X, Foam, Slope Z  
+			{ 6, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT | VK_SHADER_STAGE_FRAGMENT_BIT },	            // Wave Data  
 		}
 	};
 
@@ -1334,6 +1500,7 @@ void OceanRendering::StartUp() {
             gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
     */
 
+    GenerateWaveSpectrumParameters();
     CreateWaveSpectrum();
     // TODO: Check what we really need from this function and then merge it with
     // 'CreateDispersionRelationWaveResources' function.
@@ -1358,6 +1525,7 @@ void OceanRendering::StartUp() {
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[3], m_FrameDescriptorSet[i], m_OffscreenResolvedDepth);
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[4], m_FrameDescriptorSet[i], m_DisplacementMap);
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[5], m_FrameDescriptorSet[i], m_NormalMap);
+        gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[6], m_FrameDescriptorSet[i], m_WaveParametersBuffer);
 	}
 
     Graphics::PipelineStateDescription psoDesc = {};
@@ -1869,7 +2037,7 @@ void OceanRendering::RenderUI() {
         ImGui::DragFloat("Water Depth",                                     &SampleSceneData.WaterDepth, 0.01f, 0.0f, 50.0f);
         ImGui::DragFloat("Sine FBM Wave Amplitude",                         &SampleSceneData.SineFBMAmplitude, 0.001f, 0.0f, 100.0f);
         ImGui::DragFloat("Sine FBM Wave Frequency",                         &SampleSceneData.SineFBMFrequency, 0.001f, 0.0f, 100.0f);
-        ImGui::DragFloat("Sine FBM Wave Amplitude Multiplier",              &SampleSceneData.SineFBMAmplitudeMultiplier, 0.001f, 0.0f, 1.0f);
+        ImGui::DragFloat("Sine FBM Wave Amplitude Multiplier",              &SampleSceneData.SineFBMWaveAmplitudeMultiplier, 0.001f, 0.0f, 1.0f);
         ImGui::DragFloat("Sine FBM Wave Frequency Multiplier",              &SampleSceneData.SineFBMFrequencyMultiplier, 0.001f, 1.0f, 10.0f);
         ImGui::DragFloat("Drag Mult",                                       &SampleSceneData.DragMult, 1.0f, -100.0f, 100.0f);
         ImGui::DragFloat("Wind Angle",                                      &SampleSceneData.WindAngle, 0.01f, -90.0f, 90.0f);
@@ -1907,15 +2075,22 @@ void OceanRendering::RenderUI() {
 
     if (m_IFFTWavesEnabled && ImGui::TreeNode("IFFT Wave Settings")) {
 
+        const float PreviousWaveAmlitudeMultiplier = WaveAmplitudeMultiplier;
+
         // Note: Should we have this per wave?
-        ImGui::DragFloat("Choppiness Scale Factor", &SampleSceneData.Displacement.x, 0.001f, 0.0f, 10.0f);
         ImGui::DragFloat("Displacement texture scale", &SampleSceneData.Displacement.y, 0.001f, 0.0f, 10.0f);
         ImGui::DragFloat("Foam Bias", &SampleSceneData.Foam.x, 0.0001f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Decay Rate", &SampleSceneData.Foam.y, 0.01f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Threshold", &SampleSceneData.Foam.z, 0.0001f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Add", &SampleSceneData.Foam.w, 0.001f, -10.0f, 10.0f);
+        ImGui::DragFloat("Wave Amplitude Multiplier", &WaveAmplitudeMultiplier, 1.0f, 0.0f, 500.0f);
         ImGui::Checkbox("Horizontal waves enabled", &m_IFFTHorizontalWavesEnabled);
         ImGui::Checkbox("Dispersion Relation enabled", &m_DispersionRelationEnabled);
+
+        if (PreviousWaveAmlitudeMultiplier != WaveAmplitudeMultiplier) {
+            GenerateWaveSpectrumParameters();
+            m_RegenerateIFFTResources = true;
+        }
 
         for (size_t WaveSpectrumIndex = 0; WaveSpectrumIndex < CASCADED_WAVE_SPECTRUM_COUNT; WaveSpectrumIndex++) {
             
@@ -1926,6 +2101,7 @@ void OceanRendering::RenderUI() {
             if (ImGui::TreeNode(WaveSpectrumID.c_str())) { 
                 wave_spectrum_parameters CurrentParameters = WaveSpectrumParameters[WaveSpectrumIndex];
 
+                ImGui::DragFloat("Choppiness Scale Factor",             &WaveSpectrumParameters[WaveSpectrumIndex].Choppiness, 0.001f, 0.0f, 10.0f);
                 ImGui::DragFloat("Patch size",                          &WaveSpectrumParameters[WaveSpectrumIndex].PatchSize, 1.0f, 0.0f, 2000.0f);
                 ImGui::DragFloat("Spectrum Wind speed",                 &WaveSpectrumParameters[WaveSpectrumIndex].SpectrumWindSpeed, 1.0f, 0.0f, 1000.0f);
                 ImGui::DragFloat("Dispersion Relation Wind speed",      &WaveSpectrumParameters[WaveSpectrumIndex].DispersionRelationWindSpeed, 0.1f, 0.0f, 200.0f);

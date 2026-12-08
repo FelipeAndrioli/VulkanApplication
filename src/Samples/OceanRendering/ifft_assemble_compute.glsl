@@ -1,8 +1,8 @@
 #version 450
 
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
-layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
+layout (local_size_x = 16, local_size_y = 16, local_size_z = CASCADED_WAVE_SPECTRUM_COUNT) in;
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     mat4 projection;
@@ -46,10 +46,24 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fresnel_grazing_angle;
 } scene_gpu_data;
 
-layout (set = 1, binding = 0) uniform sampler2DArray ifft_result_0;
-layout (set = 1, binding = 1) uniform sampler2DArray ifft_result_1;
-layout (rgba32f, set = 1, binding = 2) uniform writeonly image2DArray displacement_map;
-layout (rgba32f, set = 1, binding = 3) uniform image2DArray normal_foam_map;
+struct wave_spectrum_parameters {
+    vec2 wind_direction;
+    float patch_size;
+    float spectrum_wind_speed;
+    float dispersion_relation_wind_speed;
+    float amplitude;
+    float small_wave_suppression_threshold;
+    float choppiness;
+};
+
+layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {
+    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+} wave_parameters;
+
+layout (set = 1, binding = 1) uniform sampler2DArray ifft_result_0;
+layout (set = 1, binding = 2) uniform sampler2DArray ifft_result_1;
+layout (rgba32f, set = 1, binding = 3) uniform writeonly image2DArray displacement_map;
+layout (rgba32f, set = 1, binding = 4) uniform image2DArray normal_foam_map;
 
 void main() {
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
@@ -81,7 +95,7 @@ void main() {
     float foam_threshold = scene_gpu_data.foam.z;
     float foam_add = scene_gpu_data.foam.w;
 
-    float previous_foam = imageLoad(normal_foam_map, uv_layer).g * scene_gpu_data.displacement.x;
+    float previous_foam = imageLoad(normal_foam_map, uv_layer).g * wave_parameters.parameters[layer].choppiness;
 
 //    float foam = previous_foam * exp(-foam_decay_rate * scene_gpu_data.delta_time);
     float foam = previous_foam * exp(-foam_decay_rate);

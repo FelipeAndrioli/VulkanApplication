@@ -1,8 +1,8 @@
 #version 450 
 
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
-layout (local_size_x = 16, local_size_y = 16, local_size_z = 2) in;
+layout (local_size_x = 16, local_size_y = 16, local_size_z = CASCADED_WAVE_SPECTRUM_COUNT) in;
 
 layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     mat4 projection;
@@ -53,8 +53,8 @@ struct wave_spectrum_parameters {
     float dispersion_relation_wind_speed;
     float amplitude;
     float small_wave_suppression_threshold;
+    float choppiness;
 };
-
 
 layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {
     wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  

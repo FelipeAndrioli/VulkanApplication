@@ -2,7 +2,7 @@
 
 #define PI 3.14159265359
 #define MAX_WAVES 32
-#define CASCADED_WAVE_SPECTRUM_COUNT 2
+#define CASCADED_WAVE_SPECTRUM_COUNT 4
 
 //layout(quads, equal_spacing, cw) in;
 //layout(quads, fractional_odd_spacing, cw) in;
@@ -62,6 +62,20 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
 //layout (set = 0, binding = 2) uniform sampler2D normal_map;
 layout (set = 0, binding = 4) uniform sampler2DArray ifft_displacement;      // R -> Displacement X, G -> Displacement Y, B -> Displacement Z
 layout (set = 0, binding = 5) uniform sampler2DArray ifft_slopes;            // R -> Slope X, G -> Foam, B -> Slope Z
+
+struct wave_spectrum_parameters {
+    vec2 wind_direction;
+    float patch_size;
+    float spectrum_wind_speed;
+    float dispersion_relation_wind_speed;
+    float amplitude;
+    float small_wave_suppression_threshold;
+    float choppiness;
+};
+
+layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
+    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+} wave_parameters;
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -440,7 +454,6 @@ void main() {
 
     if (ifft_waves_enabled) {
         float scale = scene_gpu_data.displacement.y;
-        float choppiness_factor = scene_gpu_data.displacement.x;
 
         vec2 tex_coords = interpolated_pos.xz * scale;
         out_uv = tex_coords;
@@ -449,19 +462,31 @@ void main() {
         vec4 slopes = vec4(0.0);
 
         for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
+          
+            float choppiness_factor = wave_parameters.parameters[wave_spectrum_index].choppiness;
+            float patch_size = wave_parameters.parameters[wave_spectrum_index].patch_size;
+
+            vec2 cascade_uv = interpolated_pos.xz / patch_size;
+//            vec2 cascade_uv = (interpolated_pos.xz * scale) / patch_size;
+//            vec2 cascade_uv = tex_coords;
            
-            displacement += texture(ifft_displacement, vec3(tex_coords, float(wave_spectrum_index)));
+            vec4 cascade_displacement = texture(ifft_displacement, vec3(cascade_uv, float(wave_spectrum_index)));
+
+            cascade_displacement.xz *= choppiness_factor;
+
+            displacement += cascade_displacement;
 
             if (!generate_normal_per_fragment) {
                 slopes += texture(ifft_slopes, vec3(tex_coords, float(wave_spectrum_index)));
             }
 
-            interpolated_pos.y = displacement.g;
         }
 
+        interpolated_pos.y += displacement.g;
+
         if (ifft_horizontal_waves_enabled) {
-            interpolated_pos.x += (displacement.r * choppiness_factor);
-            interpolated_pos.z += (displacement.b * choppiness_factor);
+            interpolated_pos.x += displacement.r;
+            interpolated_pos.z += displacement.b;
         }
 
         if (!generate_normal_per_fragment) {
