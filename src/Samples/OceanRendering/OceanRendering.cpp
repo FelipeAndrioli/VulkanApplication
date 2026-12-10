@@ -334,6 +334,7 @@ private:
     bool m_IFFTHorizontalWavesEnabled = true;
     bool m_RegenerateIFFTResources = false;
     bool m_ResizeIFFTResources = false;
+    bool m_RenderWaveDisplacementCascades = false;
 
     // Note: Should always start with true (can be fixed, I'm just not in the mood).
     bool m_DispersionRelationEnabled = true;
@@ -374,7 +375,64 @@ private:
         const bool ResultInFirstHalf);
 
     void GenerateWaveSpectrumParameters(WavePreset SelectedWavePreset);
-};
+
+    void CopyCascadedWaveImage(
+        const VkCommandBuffer *CommandBuffer,
+        Graphics::GPUImage *WaveDisplacementImage,
+        Graphics::GPUImage *Target,
+        uint32_t SourceWidth,
+        uint32_t SourceHeight,
+        int32_t StartingPositionX,
+        int32_t StartingPositionY);
+ };
+
+void OceanRendering::CopyCascadedWaveImage(
+    const VkCommandBuffer *CommandBuffer,
+    Graphics::GPUImage *WaveDisplacementImage,
+    Graphics::GPUImage *Target,
+    uint32_t SourceWidth,
+    uint32_t SourceHeight,
+    int32_t StartingPositionX,
+    int32_t StartingPositionY) {
+
+    Graphics::GraphicsDevice *gfxDevice = Graphics::GetDevice();
+
+    const uint32_t GapBetweenImages = 20;
+
+    if (!WaveDisplacementImage|| !Target || !WaveDisplacementImage->Created || !Target->Created || SourceWidth == 0 || SourceHeight == 0) {
+        return;
+    }
+
+    const ResourceState OriginalSourceResourceState = gfxDevice->ConvertImageLayoutToResourceState(WaveDisplacementImage->ImageLayout);
+    const ResourceState OriginalTargetResourceState =  gfxDevice->ConvertImageLayoutToResourceState(Target->ImageLayout);
+
+    gfxDevice->TransitionImageLayout(CommandBuffer, *WaveDisplacementImage, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::COPY_SRC));
+    gfxDevice->TransitionImageLayout(CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::COPY_DST));
+
+    int32_t StartingX = StartingPositionX + GapBetweenImages;
+    int32_t StartingY = StartingPositionY + GapBetweenImages;
+
+    const uint32_t Width = SourceWidth > WaveDisplacementImage->Description.Width ? WaveDisplacementImage->Description.Width : SourceWidth;
+    const uint32_t Height = SourceHeight > WaveDisplacementImage->Description.Height ? WaveDisplacementImage->Description.Height : SourceHeight;
+
+    for (size_t LayerIndex = 0; LayerIndex < CASCADED_WAVE_SPECTRUM_COUNT; LayerIndex++) {
+        gfxDevice->CopyImage(CommandBuffer, WaveDisplacementImage, Target, Width, Height, StartingX, StartingY, LayerIndex, 0);
+
+        StartingX += Width + GapBetweenImages;
+
+        if (StartingX > Target->Description.Width || StartingX + Width > Target->Description.Width) {
+            StartingY += Height + GapBetweenImages;
+            StartingX = StartingPositionX + GapBetweenImages;
+        }
+
+        if (StartingY > Target->Description.Height || StartingY + Height > Target->Description.Height) {
+            break;
+        }
+    }
+
+    gfxDevice->TransitionImageLayout(CommandBuffer, *WaveDisplacementImage, gfxDevice->ConvertResourceStateToImageLayout(OriginalSourceResourceState));
+    gfxDevice->TransitionImageLayout(CommandBuffer, *Target, gfxDevice->ConvertResourceStateToImageLayout(OriginalTargetResourceState));
+}
 
 void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePreset) {
 
@@ -1951,6 +2009,15 @@ void OceanRendering::RenderScene(const uint32_t currentFrame, const VkCommandBuf
 
     m_HDRPostProcessRenderTarget->End(commandBuffer);
 
+    m_OffscreenPassResolvedColor.ImageLayout = gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE);
+
+    // Note: I'll copy into the last pass result before copying it to the swap chain,
+    // copying to the swap chain is quite annoying given how I designed it.
+
+    if (m_RenderWaveDisplacementCascades) {
+        CopyCascadedWaveImage(&commandBuffer, &m_DisplacementMap, &m_OffscreenPassResolvedColor, 400, 400, 100, 100);
+    }
+
     gfxDevice->GetSwapChain().RenderTarget->Begin(commandBuffer);
     RenderPostEffects(currentFrame, commandBuffer, &m_PostEffectsPSO);
 }
@@ -1981,6 +2048,7 @@ void OceanRendering::RenderUI() {
         ImGui::Checkbox("Debug - Render World Space Pos",   &m_DebugRenderWorldSpacePos);
         ImGui::Checkbox("Debug - Render Normals",           &m_DebugRenderNormals);
         ImGui::Checkbox("GPU Culling Freeze",               &m_GPUCullingFreeze);
+        ImGui::Checkbox("Render Wave Cascades",             &m_RenderWaveDisplacementCascades);
 
         if (m_TessellationEnabled) {
             ImGui::DragFloat("Tessellation Min Threshold",  &SampleSceneData.TessellationMinThreshold, 1.0f, 0.0f, 1000.0f);

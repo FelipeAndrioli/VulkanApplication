@@ -1543,6 +1543,64 @@ namespace Graphics {
 		EndSingleTimeCommandBuffer(commandBuffer, m_CommandPool);
 	}
 
+    void GraphicsDevice::CopyImage(
+        const VkCommandBuffer *CommandBuffer, 
+        GPUImage *Source, 
+        GPUImage *Target,
+        uint32_t SourceWidth,
+        uint32_t SourceHeight,
+        int32_t StartingPositionX,
+        int32_t StartingPositionY,
+        uint32_t SourceLayer,
+        uint32_t TargetLayer) {
+
+        if (SourceLayer > Source->Description.LayerCount || TargetLayer > Target->Description.LayerCount) {
+            return;
+        }
+
+        VkCommandBuffer InternalCommandBuffer = CommandBuffer ? *CommandBuffer : BeginSingleTimeCommandBuffer(m_CommandPool);
+
+        VkImageSubresourceLayers SourceImageSubresourceLayers = {};
+//        SourceImageSubresourceLayers.aspectMask     = Source->Description.AspectMask;
+        SourceImageSubresourceLayers.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
+        SourceImageSubresourceLayers.baseArrayLayer = SourceLayer;
+        SourceImageSubresourceLayers.layerCount     = 1;
+        SourceImageSubresourceLayers.mipLevel       = Source->Description.MipLevels - 1;
+
+        VkImageSubresourceLayers TargetImageSubresourceLayers = {};
+//        TargetImageSubresourceLayers.aspectMask     = Target->Description.AspectMask;
+        TargetImageSubresourceLayers.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
+        TargetImageSubresourceLayers.baseArrayLayer = TargetLayer;
+        TargetImageSubresourceLayers.layerCount     = 1;
+        TargetImageSubresourceLayers.mipLevel       = Target->Description.MipLevels - 1;
+
+        VkImageCopy ImageCopy = {};
+        ImageCopy.srcSubresource = SourceImageSubresourceLayers;
+        ImageCopy.srcOffset = { 0, 0, 0 };
+        ImageCopy.dstSubresource = TargetImageSubresourceLayers;
+        ImageCopy.dstOffset = { StartingPositionX, StartingPositionY, 0 };
+        ImageCopy.extent = { 
+            SourceWidth, 
+            SourceHeight, 
+            1
+        };
+
+        vkCmdCopyImage(
+            InternalCommandBuffer, 
+            Source->Image, 
+            Source->ImageLayout, 
+            Target->Image, 
+            Target->ImageLayout, 
+            1, 
+            &ImageCopy
+        );
+
+        if (!CommandBuffer) {
+            EndSingleTimeCommandBuffer(InternalCommandBuffer);
+        }
+
+    }
+
     void GraphicsDevice::CopyImage(const GPUImage &Source, GPUImage &Target, const VkCommandBuffer *CommandBuffer) {
         VkCommandBuffer InternalCommandBuffer = CommandBuffer ? *CommandBuffer : BeginSingleTimeCommandBuffer(m_CommandPool);
 
@@ -3487,6 +3545,35 @@ namespace Graphics {
 			return VK_IMAGE_LAYOUT_GENERAL;
 		}
 	}
+
+    ResourceState GraphicsDevice::ConvertImageLayoutToResourceState(VkImageLayout ImageLayout) {
+        switch (ImageLayout) {
+        case VK_IMAGE_LAYOUT_UNDEFINED:
+            return ResourceState::UNDEFINED;
+        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+            return ResourceState::RENDERTARGET;
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+            return ResourceState::DEPTHSTENCIL;
+        case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
+            return ResourceState::DEPTHSTENCIL_READONLY;
+        case VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL_KHR:
+            return ResourceState::DEPTH;
+        case VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL_KHR:
+            return ResourceState::DEPTH_READONLY;
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+            return ResourceState::SHADER_RESOURCE;
+        case VK_IMAGE_LAYOUT_GENERAL:
+            return ResourceState::UNORDERED_ACCESS;
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+            return ResourceState::COPY_DST;
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+            return ResourceState::COPY_SRC;
+        case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
+            return ResourceState::SWAPCHAIN;
+		default:
+			return ResourceState::UNORDERED_ACCESS;
+        }
+    }
 
 	void GraphicsDevice::ResizeRenderPass(const uint32_t width, const uint32_t height, RenderPass& renderPass) {
 		// TODO: need to rework framebuffer resize

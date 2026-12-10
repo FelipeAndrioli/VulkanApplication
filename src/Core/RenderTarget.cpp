@@ -871,7 +871,7 @@ namespace Graphics {
 		m_Height = height;
 		m_MsaaSamples = samples;
 
-		Resize(m_Width, m_Height, renderPassDescription);
+   		Resize(m_Width, m_Height, renderPassDescription);
 	}
 
 	MultiAttachmentRenderTarget::~MultiAttachmentRenderTarget() {

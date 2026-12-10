@@ -165,7 +165,7 @@ namespace Graphics {
 		const VkViewport			GetViewport						() const override;
 		const VkRect2D				GetScissor						() const override;
 		const uint32_t				GetColorAttachmentCount			() const override;
-	
+
 		VkRenderPass RenderPassHandle = VK_NULL_HANDLE;
 	private:
 		void Resize	(const uint32_t width, const uint32_t height) override;
@@ -175,6 +175,5 @@ namespace Graphics {
 
 		std::vector<VkClearValue> m_ClearValues;
 		std::vector<VkImageView> m_FramebufferViews;
-
 	};
 }

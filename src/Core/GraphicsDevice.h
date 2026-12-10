@@ -265,6 +265,7 @@ namespace Graphics {
 		void ResizeImage(GPUImage& image, uint32_t width, uint32_t height);
 		void CopyBufferToImage(GPUImage& image, GPUBuffer& srcBuffer);
         void CopyImage(const GPUImage &Source, GPUImage &Target, const VkCommandBuffer *CommandBuffer = 0);
+        void CopyImage(const VkCommandBuffer *CommandBuffer, GPUImage *Source, GPUImage *Target, uint32_t SourceWidth, uint32_t SourceHeight, int32_t StartingPositionX, int32_t StartingPositionY, uint32_t SourceLayer, uint32_t TargetLayer);
 		void DestroyImage(GPUImage& image);
 		void DestroyImageCube(GPUImageCube& image);
 		void DestroyAndDeallocateImage(GPUImage& image);
@@ -336,6 +337,7 @@ namespace Graphics {
 		VkFormat ConvertFormat(Format format);
 		Format ConvertFormat(VkFormat format);
 		VkImageLayout ConvertResourceStateToImageLayout(ResourceState resourceState);
+        ResourceState ConvertImageLayoutToResourceState(VkImageLayout ImageLayout);
 #ifdef RUNTIME_SHADER_COMPILATION
 		static EShLanguage FindLanguage(const Shader& shader);
 		static bool CompileShader(Shader& shader);
