@@ -553,37 +553,37 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
         {
             SampleSceneData.Foam.z = 0.1012;
 
-            WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 1.80f; 
-            WaveSpectrumParameters[0].SpectrumWindSpeed             = 62.0f;
+            WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 0.05f; 
+            WaveSpectrumParameters[0].SpectrumWindSpeed             = 100.0f;
             WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
             WaveSpectrumParameters[0].Amplitude                     = 14.0f * m_WaveAmplitudeMultiplier;
-            WaveSpectrumParameters[0].PatchSize                     = 700.0f;
-            WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(-0.85f, 0.52f));
-            WaveSpectrumParameters[0].Choppiness                    = 1.85f;
+            WaveSpectrumParameters[0].PatchSize                     = 1000.0f;
+            WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(1.0f, 0.0f));
+            WaveSpectrumParameters[0].Choppiness                    = 1.0f;
 
-            WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.45f;
-            WaveSpectrumParameters[1].SpectrumWindSpeed             = 42.0f;
-            WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.10f;
-            WaveSpectrumParameters[1].Amplitude                     = 9.5f * m_WaveAmplitudeMultiplier;
-            WaveSpectrumParameters[1].PatchSize                     = 175.0f;
-            WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(-0.78f, 0.62f));
-            WaveSpectrumParameters[1].Choppiness                    = 1.65f;
+            WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.05f;
+            WaveSpectrumParameters[1].SpectrumWindSpeed             = 100.0f;
+            WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.0f;
+            WaveSpectrumParameters[1].Amplitude                     = 14.0f * m_WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[1].PatchSize                     = 500.0f;
+            WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(1.0f, 0.0f));
+            WaveSpectrumParameters[1].Choppiness                    = 2.0f;
 
-            WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.10f;
-            WaveSpectrumParameters[2].SpectrumWindSpeed             = 28.0f;
-            WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.20f;
-            WaveSpectrumParameters[2].Amplitude                     = 5.0f * m_WaveAmplitudeMultiplier;
-            WaveSpectrumParameters[2].PatchSize                     = 40.0f;
-            WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(-0.90f, 0.44f));
-            WaveSpectrumParameters[2].Choppiness                    = 1.45f;
+            WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.05f;
+            WaveSpectrumParameters[2].SpectrumWindSpeed             = 100.0f;
+            WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.0f;
+            WaveSpectrumParameters[2].Amplitude                     = 14.0f * m_WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[2].PatchSize                     = 250.0f;
+            WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(1.0f, 0.0f));
+            WaveSpectrumParameters[2].Choppiness                    = 4.0f;
 
-            WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.020f;
-            WaveSpectrumParameters[3].SpectrumWindSpeed             = 16.0f;
-            WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 1.25f;
-            WaveSpectrumParameters[3].Amplitude                     = 2.2f * m_WaveAmplitudeMultiplier;
-            WaveSpectrumParameters[3].PatchSize                     = 8.0f;
-            WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(-0.82f, 0.57f));
-            WaveSpectrumParameters[3].Choppiness                    = 1.25f;
+            WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.05f;
+            WaveSpectrumParameters[3].SpectrumWindSpeed             = 100.0f;
+            WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 8.0f;
+            WaveSpectrumParameters[3].Amplitude                     = 14.0f * m_WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[3].PatchSize                     = 50.0f;
+            WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(1.0f, 0.0f));
+            WaveSpectrumParameters[3].Choppiness                    = 8.0f;
 
         } break;
     };
