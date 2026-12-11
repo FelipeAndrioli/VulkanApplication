@@ -243,14 +243,19 @@ void main() {
 
     vec3 normal = vec3(0.0);
 
-    vec4 slopes_foam_map = vec4(0.0);
+    vec2 slopes = vec2(0.0);
+    float foam = 1.0;
 
     for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
-        slopes_foam_map += texture(ifft_slopes_foam, vec3(in_uv, float(wave_spectrum_index)));
+        vec4 sample_data = texture(ifft_slopes_foam, vec3(in_uv, float(wave_spectrum_index)));
+
+        slopes += sample_data.xz;
+
+        foam = min(foam, sample_data.y);
     }
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
-        normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slopes_foam_map.r, 1.0, -slopes_foam_map.b));
+        normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slopes.x, 1.0, -slopes.y));
     } else {
         normal = normalize(in_frag_normal);
     }
@@ -267,8 +272,6 @@ void main() {
         float light_ambient_factor = scene_gpu_data.light_properties.r;
         float light_diffuse_factor = scene_gpu_data.light_properties.g;
         float light_specular_factor = scene_gpu_data.light_properties.b;
-
-        float foam = slopes_foam_map.g;
 
         vec3 light_color = scene_gpu_data.light_color.rgb;
         vec3 foam_color = vec3(1.0);
