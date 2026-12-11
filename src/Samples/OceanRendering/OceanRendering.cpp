@@ -305,7 +305,8 @@ private:
 
     float m_SkyboxCubeSize = 2000.0f;
     float m_SkyboxRotation = 234.0f;
-    float WaveAmplitudeMultiplier = 10.0f;
+    float m_WaveAmplitudeMultiplier = 10.0f;
+    float m_CameraFrustumOffset = 10.0f;
 
     bool m_RenderWireframe = false;
     bool m_DebugRenderNormals = false;
@@ -440,13 +441,14 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
     default:
     case WavePreset::Wave_Calm: 
         {
-            const float WaveAmplitudeMultiplier = 25.0f;
+            m_WaveAmplitudeMultiplier = 25.0f;
+
             SampleSceneData.Foam.z = 0.25f; 
 
             WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 2.0f;
             WaveSpectrumParameters[0].SpectrumWindSpeed             = 10.0f;
             WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
-            WaveSpectrumParameters[0].Amplitude                     = 3.0f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[0].Amplitude                     = 3.0f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[0].PatchSize                     = 250.0f;
             WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(0.80f, 0.60f));
             WaveSpectrumParameters[0].Choppiness                    = 0.80f;
@@ -454,7 +456,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.45f;
             WaveSpectrumParameters[1].SpectrumWindSpeed             = 7.5f;
             WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.0f;
-            WaveSpectrumParameters[1].Amplitude                     = 4.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[1].Amplitude                     = 4.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[1].PatchSize                     = 55.0f;
             WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(0.85f, 0.52f));
             WaveSpectrumParameters[1].Choppiness                    = 0.65f;
@@ -462,7 +464,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.10f;
             WaveSpectrumParameters[2].SpectrumWindSpeed             = 5.0f;
             WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.05f;
-            WaveSpectrumParameters[2].Amplitude                     = 6.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[2].Amplitude                     = 6.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[2].PatchSize                     = 12.0f;
             WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(0.90f, 0.43f));
             WaveSpectrumParameters[2].Choppiness                    = 0.45f;
@@ -470,7 +472,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.025f;
             WaveSpectrumParameters[3].SpectrumWindSpeed             = 2.5f;
             WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 8.10f;
-            WaveSpectrumParameters[3].Amplitude                     = 9.0f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[3].Amplitude                     = 9.0f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[3].PatchSize                     = 2.5f;
             WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(0.95f, 0.31f));
             WaveSpectrumParameters[3].Choppiness                    = 0.25f;
@@ -482,7 +484,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 3.0f;
             WaveSpectrumParameters[0].SpectrumWindSpeed             = 20.0f;
             WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
-            WaveSpectrumParameters[0].Amplitude                     = 4.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[0].Amplitude                     = 4.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[0].PatchSize                     = 400.0f;
             WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(0.707f, 0.707f));
             WaveSpectrumParameters[0].Choppiness                    = 1.20f;
@@ -490,7 +492,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.65f;
             WaveSpectrumParameters[1].SpectrumWindSpeed             = 15.0f;
             WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.05f;
-            WaveSpectrumParameters[1].Amplitude                     = 6.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[1].Amplitude                     = 6.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[1].PatchSize                     = 85.0f;
             WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(0.78f, 0.62f));
             WaveSpectrumParameters[1].Choppiness                    = 0.95f;
@@ -498,7 +500,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.14f;
             WaveSpectrumParameters[2].SpectrumWindSpeed             = 10.0f;
             WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.10f;
-            WaveSpectrumParameters[2].Amplitude                     = 9.0f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[2].Amplitude                     = 9.0f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[2].PatchSize                     = 18.0f;
             WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(0.85f, 0.52f));
             WaveSpectrumParameters[2].Choppiness                    = 0.65f;
@@ -506,7 +508,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.030f;
             WaveSpectrumParameters[3].SpectrumWindSpeed             = 5.0f;
             WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 8.15f;
-            WaveSpectrumParameters[3].Amplitude                     = 12.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[3].Amplitude                     = 12.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[3].PatchSize                     = 3.5f;
             WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(0.92f, 0.39f));
             WaveSpectrumParameters[3].Choppiness                    = 0.35f;
@@ -554,7 +556,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[0].SmallWaveSuppressionThreshold = 1.80f; 
             WaveSpectrumParameters[0].SpectrumWindSpeed             = 62.0f;
             WaveSpectrumParameters[0].DispersionRelationWindSpeed   = 8.0f;
-            WaveSpectrumParameters[0].Amplitude                     = 14.0f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[0].Amplitude                     = 14.0f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[0].PatchSize                     = 700.0f;
             WaveSpectrumParameters[0].WindDirection                 = glm::normalize(glm::vec2(-0.85f, 0.52f));
             WaveSpectrumParameters[0].Choppiness                    = 1.85f;
@@ -562,7 +564,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[1].SmallWaveSuppressionThreshold = 0.45f;
             WaveSpectrumParameters[1].SpectrumWindSpeed             = 42.0f;
             WaveSpectrumParameters[1].DispersionRelationWindSpeed   = 8.10f;
-            WaveSpectrumParameters[1].Amplitude                     = 9.5f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[1].Amplitude                     = 9.5f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[1].PatchSize                     = 175.0f;
             WaveSpectrumParameters[1].WindDirection                 = glm::normalize(glm::vec2(-0.78f, 0.62f));
             WaveSpectrumParameters[1].Choppiness                    = 1.65f;
@@ -570,7 +572,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[2].SmallWaveSuppressionThreshold = 0.10f;
             WaveSpectrumParameters[2].SpectrumWindSpeed             = 28.0f;
             WaveSpectrumParameters[2].DispersionRelationWindSpeed   = 8.20f;
-            WaveSpectrumParameters[2].Amplitude                     = 5.0f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[2].Amplitude                     = 5.0f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[2].PatchSize                     = 40.0f;
             WaveSpectrumParameters[2].WindDirection                 = glm::normalize(glm::vec2(-0.90f, 0.44f));
             WaveSpectrumParameters[2].Choppiness                    = 1.45f;
@@ -578,7 +580,7 @@ void OceanRendering::GenerateWaveSpectrumParameters(WavePreset SelectedWavePrese
             WaveSpectrumParameters[3].SmallWaveSuppressionThreshold = 0.020f;
             WaveSpectrumParameters[3].SpectrumWindSpeed             = 16.0f;
             WaveSpectrumParameters[3].DispersionRelationWindSpeed   = 1.25f;
-            WaveSpectrumParameters[3].Amplitude                     = 2.2f * WaveAmplitudeMultiplier;
+            WaveSpectrumParameters[3].Amplitude                     = 2.2f * m_WaveAmplitudeMultiplier;
             WaveSpectrumParameters[3].PatchSize                     = 8.0f;
             WaveSpectrumParameters[3].WindDirection                 = glm::normalize(glm::vec2(-0.82f, 0.57f));
             WaveSpectrumParameters[3].Choppiness                    = 1.25f;
@@ -1810,6 +1812,14 @@ void OceanRendering::Update(const float constantT, const float deltaT, InputSyst
         SampleSceneData.LocalSpaceCameraFrustumPlanes[3] /= glm::length(glm::vec3(SampleSceneData.LocalSpaceCameraFrustumPlanes[3]));
         SampleSceneData.LocalSpaceCameraFrustumPlanes[4] /= glm::length(glm::vec3(SampleSceneData.LocalSpaceCameraFrustumPlanes[4]));
         SampleSceneData.LocalSpaceCameraFrustumPlanes[5] /= glm::length(glm::vec3(SampleSceneData.LocalSpaceCameraFrustumPlanes[5]));
+
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[0] += m_CameraFrustumOffset;
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[1] += m_CameraFrustumOffset;
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[2] += m_CameraFrustumOffset;
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[3] += m_CameraFrustumOffset;
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[4] += m_CameraFrustumOffset;
+        SampleSceneData.LocalSpaceCameraFrustumPlanes[5] += m_CameraFrustumOffset;
+       
     }
 
 	gfxDevice->UpdateBuffer(m_SceneBuffer[gfxDevice->GetCurrentFrameIndex()], 0, &SampleSceneData, sizeof(scene_data));
@@ -2175,7 +2185,7 @@ void OceanRendering::RenderUI() {
             ImGui::EndCombo();
         }
 
-        const float PreviousWaveAmlitudeMultiplier = WaveAmplitudeMultiplier;
+        const float PreviousWaveAmlitudeMultiplier = m_WaveAmplitudeMultiplier;
 
         // Note: Should we have this per wave?
         ImGui::DragFloat("Displacement texture scale", &SampleSceneData.Displacement.y, 0.001f, 0.0f, 10.0f);
@@ -2183,11 +2193,11 @@ void OceanRendering::RenderUI() {
         ImGui::DragFloat("Foam Decay Rate", &SampleSceneData.Foam.y, 0.01f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Threshold", &SampleSceneData.Foam.z, 0.0001f, -10.0f, 10.0f);
         ImGui::DragFloat("Foam Add", &SampleSceneData.Foam.w, 0.001f, -10.0f, 10.0f);
-        ImGui::DragFloat("Wave Amplitude Multiplier", &WaveAmplitudeMultiplier, 1.0f, 0.0f, 500.0f);
+        ImGui::DragFloat("Wave Amplitude Multiplier", &m_WaveAmplitudeMultiplier, 1.0f, 0.0f, 500.0f);
         ImGui::Checkbox("Horizontal waves enabled", &m_IFFTHorizontalWavesEnabled);
         ImGui::Checkbox("Dispersion Relation enabled", &m_DispersionRelationEnabled);
 
-        if (RegenerateWavePreset || (PreviousWaveAmlitudeMultiplier != WaveAmplitudeMultiplier)) {
+        if (RegenerateWavePreset || (PreviousWaveAmlitudeMultiplier != m_WaveAmplitudeMultiplier)) {
             GenerateWaveSpectrumParameters(m_SelectedWavePreset);
             m_RegenerateIFFTResources = true;
         }
