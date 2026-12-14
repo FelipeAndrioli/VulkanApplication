@@ -23,11 +23,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -52,10 +51,26 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
 layout (set = 0, binding = 1) uniform samplerCube cube_texture;
 layout (set = 0, binding = 5) uniform sampler2DArray ifft_slopes_foam;               // R -> Slope X, G -> Foam, B -> Slope Z
+
+struct wave_cascade {
+    float patch_size;
+    float choppiness;
+    float amplitude;
+    float small_wave_suppression;
+    float foam_bias;
+    float foam_decay_rate;
+    float foam_height_threshold;
+    float foam_add;
+};
+
+layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
+    wave_cascade parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+} wave_parameters;
 
 layout (push_constant) uniform PushConstants {
 	mat4 model;
@@ -237,6 +252,7 @@ void main() {
     bool fbm_waves_enabled                  = bool(scene_gpu_data.flags & (1 << 8));
     bool ifft_waves_enabled                 = bool(scene_gpu_data.flags & (1 << 9));
     bool ifft_horizontal_waves_enabled      = bool(scene_gpu_data.flags & (1 << 10));
+    bool fog_enabled                        = bool(scene_gpu_data.flags & (1 << 11));
 
     float time = scene_gpu_data.time;
     vec4 pos = vec4(in_frag_model_space_pos, 1.0);
@@ -244,20 +260,23 @@ void main() {
     vec3 normal = vec3(0.0);
 
     vec2 slopes = vec2(0.0);
-    float foam = 1.0;
+    float foam = 0.0;
 
-    for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
-        vec4 sample_data = texture(ifft_slopes_foam, vec3(in_uv, float(wave_spectrum_index)));
+    for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
+        vec2 tex_coords = in_uv / wave_parameters.parameters[wave_spectrum_index].patch_size;
+//        vec2 tex_coords = in_uv;
+
+        vec4 sample_data = texture(ifft_slopes_foam, vec3(tex_coords, float(wave_spectrum_index)));
 
         slopes += sample_data.xz;
 
-        foam = min(foam, sample_data.y);
+        foam = max(foam, sample_data.y);
     }
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
         normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slopes.x, 1.0, -slopes.y));
     } else {
-        normal = normalize(in_frag_normal);
+        normal = in_frag_normal;
     }
 
     if (debug_render_normals) {

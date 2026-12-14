@@ -15,11 +15,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -44,6 +43,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
 layout (set = 0, binding = 1) uniform sampler2D skybox_texture;
@@ -106,10 +106,24 @@ float calculate_fog_factor(vec3 world_space_pos, float depth) {
 
 void main() {
 
+    bool debug_render_normals               = bool(scene_gpu_data.flags & 1);
+    bool circular_waves_enabled             = bool(scene_gpu_data.flags & (1 << 1));
+    bool debug_render_world_space_pos       = bool(scene_gpu_data.flags & (1 << 2));
+    bool domain_warping_enabled             = bool(scene_gpu_data.flags & (1 << 3));
+    bool tessellation_enabled               = bool(scene_gpu_data.flags & (1 << 4));
+    bool reflection_enabled                 = bool(scene_gpu_data.flags & (1 << 5));
+    bool wave_random_direction_enabled      = bool(scene_gpu_data.flags & (1 << 6));
+
+    bool generate_normal_per_fragment       = bool(scene_gpu_data.flags & (1 << 7));
+    bool fbm_waves_enabled                  = bool(scene_gpu_data.flags & (1 << 8));
+    bool ifft_waves_enabled                 = bool(scene_gpu_data.flags & (1 << 9));
+    bool ifft_horizontal_waves_enabled      = bool(scene_gpu_data.flags & (1 << 10));
+    bool fog_enabled                        = bool(scene_gpu_data.flags & (1 << 11));
+
     float depth = texture(offscreen_pass_depth_result, uv).r;
     vec3 world_space_pos = calculate_world_space_pos(uv, depth);
 
-    float fog_factor = calculate_fog_factor(world_space_pos, depth);
+    float fog_factor = fog_enabled ? calculate_fog_factor(world_space_pos, depth) : 1.0;
 
     vec3 scene_color = texture(offscreen_pass_color_result, uv).rgb;
     vec3 final_color = mix(vec3(1.0), scene_color, fog_factor);

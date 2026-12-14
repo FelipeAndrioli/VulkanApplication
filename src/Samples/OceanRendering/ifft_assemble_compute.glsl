@@ -15,11 +15,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -44,20 +43,22 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
-struct wave_spectrum_parameters {
-    vec2 wind_direction;
+struct wave_cascade {
     float patch_size;
-    float spectrum_wind_speed;
-    float dispersion_relation_wind_speed;
-    float amplitude;
-    float small_wave_suppression_threshold;
     float choppiness;
+    float amplitude;
+    float small_wave_suppression;
+    float foam_bias;
+    float foam_decay_rate;
+    float foam_height_threshold;
+    float foam_add;
 };
 
 layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {
-    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+    wave_cascade parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
 } wave_parameters;
 
 layout (set = 1, binding = 1) uniform sampler2DArray ifft_result_0;
@@ -85,17 +86,19 @@ void main() {
     float displacement_y = result_0.r;
     float displacement_z = result_1.g;
 
-    float jacobian_xx = result_0.g;
-    float jacobian_yy = result_1.b;
-    float jacobian_xy = result_1.a;
+    float choppiness = wave_parameters.parameters[layer].choppiness;
+
+    float jacobian_xx = 1.0 + choppiness * result_0.g;
+    float jacobian_yy = 1.0 + choppiness * result_1.b;
+    float jacobian_xy = choppiness * result_1.a;
     float jacobian = jacobian_xx * jacobian_yy - (jacobian_xy * jacobian_xy);
 
-    float foam_bias = scene_gpu_data.foam.x;
-    float foam_decay_rate = scene_gpu_data.foam.y;
-    float foam_threshold = scene_gpu_data.foam.z;
-    float foam_add = scene_gpu_data.foam.w;
+    float foam_bias = wave_parameters.parameters[layer].foam_bias;
+    float foam_decay_rate = wave_parameters.parameters[layer].foam_decay_rate;
+    float foam_threshold = wave_parameters.parameters[layer].foam_height_threshold;
+    float foam_add = wave_parameters.parameters[layer].foam_add;
 
-    float previous_foam = imageLoad(normal_foam_map, uv_layer).g * wave_parameters.parameters[layer].choppiness;
+    float previous_foam = imageLoad(normal_foam_map, uv_layer).g;
 
 //    float foam = previous_foam * exp(-foam_decay_rate * scene_gpu_data.delta_time);
     float foam = previous_foam * exp(-foam_decay_rate);

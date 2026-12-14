@@ -15,11 +15,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -44,20 +43,22 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
-struct wave_spectrum_parameters {
-    vec2 wind_direction;
+struct wave_cascade {
     float patch_size;
-    float spectrum_wind_speed;
-    float dispersion_relation_wind_speed;
-    float amplitude;
-    float small_wave_suppression_threshold;
     float choppiness;
+    float amplitude;
+    float small_wave_suppression;
+    float foam_bias;
+    float foam_decay_rate;
+    float foam_height_threshold;
+    float foam_add;
 };
 
 layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {
-    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+    wave_cascade parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
 } wave_parameters;
 
 layout (set = 1, binding = 1) uniform sampler2DArray wave_spectrum_image;
@@ -125,7 +126,7 @@ void main() {
     //  w(k) = sqrt(gk)
 
     float W = sqrt(G * k_length);
-    float phase = W * scene_gpu_data.time * wave_parameters.parameters[layer].dispersion_relation_wind_speed;
+    float phase = W * scene_gpu_data.time * scene_gpu_data.dispersion_relation_wind_speed;
 
     // we can't simply use 'exp' because it would handle the exponential as a 
     // normal number instead of a complex number, therefore we need to break 

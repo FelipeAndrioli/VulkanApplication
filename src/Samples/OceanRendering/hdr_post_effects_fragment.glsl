@@ -15,11 +15,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -44,6 +43,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
 void main() {

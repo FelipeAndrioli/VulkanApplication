@@ -27,11 +27,10 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 sun;                                       // xy -> pos; z -> radius; w -> strength
     vec4 viewer_position;
     vec4 displacement;                              // x -> choppiness scale factor, y -> height map scale factor 
-    vec4 foam;                                      // x -> foam bias, y -> foam decay rate, z -> foam threshold, w -> foam add
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;
@@ -56,6 +55,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     float fog_density;
     float fog_height_falloff;
     float fresnel_grazing_angle;
+    float dispersion_relation_wind_speed;
 } scene_gpu_data;
 
 //layout (set = 0, binding = 1) uniform sampler2D displacement_map;
@@ -63,18 +63,19 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
 layout (set = 0, binding = 4) uniform sampler2DArray ifft_displacement;      // R -> Displacement X, G -> Displacement Y, B -> Displacement Z
 layout (set = 0, binding = 5) uniform sampler2DArray ifft_slopes;            // R -> Slope X, G -> Foam, B -> Slope Z
 
-struct wave_spectrum_parameters {
-    vec2 wind_direction;
+struct wave_cascade {
     float patch_size;
-    float spectrum_wind_speed;
-    float dispersion_relation_wind_speed;
-    float amplitude;
-    float small_wave_suppression_threshold;
     float choppiness;
+    float amplitude;
+    float small_wave_suppression;
+    float foam_bias;
+    float foam_decay_rate;
+    float foam_height_threshold;
+    float foam_add;
 };
 
 layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
-    wave_spectrum_parameters parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
+    wave_cascade parameters[CASCADED_WAVE_SPECTRUM_COUNT];  
 } wave_parameters;
 
 layout (push_constant) uniform PushConstants {
@@ -452,23 +453,19 @@ void main() {
     }
 #endif
 
-    if (ifft_waves_enabled) {
-        float scale = scene_gpu_data.displacement.y;
+    vec3 original_pos = interpolated_pos.xyz;
 
-        vec2 tex_coords = interpolated_pos.xz * scale;
-        out_uv = tex_coords;
+    if (ifft_waves_enabled) {
 
         vec4 displacement = vec4(0.0);
         vec4 slopes = vec4(0.0);
 
-        for (int wave_spectrum_index = 0; wave_spectrum_index < CASCADED_WAVE_SPECTRUM_COUNT; wave_spectrum_index++) {
+        for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
           
             float choppiness_factor = wave_parameters.parameters[wave_spectrum_index].choppiness;
             float patch_size = wave_parameters.parameters[wave_spectrum_index].patch_size;
 
-            vec2 cascade_uv = interpolated_pos.xz / patch_size;
-//            vec2 cascade_uv = (interpolated_pos.xz * scale) / patch_size;
-//            vec2 cascade_uv = tex_coords;
+            vec2 cascade_uv = original_pos.xz / patch_size;
            
             vec4 cascade_displacement = texture(ifft_displacement, vec3(cascade_uv, float(wave_spectrum_index)));
 
@@ -477,9 +474,8 @@ void main() {
             displacement += cascade_displacement;
 
             if (!generate_normal_per_fragment) {
-                slopes += texture(ifft_slopes, vec3(tex_coords, float(wave_spectrum_index)));
+                slopes += texture(ifft_slopes, vec3(cascade_uv, float(wave_spectrum_index)));
             }
-
         }
 
         interpolated_pos.y += displacement.g;
@@ -490,11 +486,11 @@ void main() {
         }
 
         if (!generate_normal_per_fragment) {
-            out_normal = vec3(-slopes.r, 1.0, -slopes.b);
-            out_normal = mat3(push_constants.model) * out_normal;
+            out_normal = normalize(mat3(push_constants.model) * vec3(-slopes.r, 1.0, -slopes.b));
         }
     }
 
+    out_uv = original_pos.xz;
     out_world_space_position = vec3(push_constants.model * interpolated_pos);
     out_model_space_position = interpolated_pos.xyz;
 

@@ -18,7 +18,7 @@ layout (std140, set = 0, binding = 0) readonly buffer SceneGPUData {
     vec4 local_space_camera_frustum_planes[6];
     int flags;
     int wave_count;
-    int normal_wave_count;
+    int active_wave_spectrum_cascades;
     float specular_displacement;
     float temporal_phase_exponent;
     float height_multiplier;

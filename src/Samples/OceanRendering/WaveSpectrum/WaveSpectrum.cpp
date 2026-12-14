@@ -61,7 +61,7 @@ float Phillips(
 
     float k_length = glm::length(K);
     
-    if (k_length < 0.0001) return 0.0;
+    if (k_length < 0.0001f) return 0.0f;
     
     float k_2 = k_length * k_length;
     float k_4 = k_2 * k_2;
@@ -70,13 +70,13 @@ float Phillips(
     float L_2 = L * L;
     
     // small wave suppression
-    float s = exp(-k_2 * (WaveSuppressionThreshold * WaveSuppressionThreshold));
-    float p = Amplitude * (exp(-1.0 / (k_2 * L_2)) / k_4) * s;      
+    float s = expf(-k_2 * (WaveSuppressionThreshold * WaveSuppressionThreshold));
+    float p = Amplitude * (exp(-1.0f / (k_2 * L_2)) / k_4) * s;      
     
     float d = glm::dot(glm::normalize(K), glm::normalize(WindDirection));
     
     // eliminates waves moving against wind direction
-    if (d < 0.0) return 0.0;
+    if (d < 0.0f) return 0.0f;
     
     return p * (d * d);
 }
@@ -158,7 +158,9 @@ std::vector<glm::vec4> GenerateWaveSpectrum(
             glm::vec2 H0Conj = GaussMirrored * NMag;
             H0Conj.y = -H0Conj.y;
 
-            Result[Y * SpectrumDimensions + X] = glm::vec4(H0, H0Conj);
+            const uint32_t TexCoords = (Y * SpectrumDimensions + X);
+
+            Result[TexCoords] = glm::vec4(H0, H0Conj);
         }
     }
 

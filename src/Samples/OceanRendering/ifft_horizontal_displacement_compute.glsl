@@ -70,6 +70,10 @@ void main() {
         vec2 h0 = texelFetch(first_pass_source, read_uv_layer0, 0).rg;
         vec2 h1 = texelFetch(first_pass_source, read_uv_layer1, 0).rg;
 
+        vec2 k0_idx = vec2(read_uv0) - (float(N) * 0.5);
+        vec2 k1_idx = vec2(read_uv1) - (float(N) * 0.5);
+
+        /*
         vec2 k0_idx = vec2(
             read_uv0.x < N / 2 ? float(read_uv0.x) : float(read_uv0.x - N),
             read_uv0.y < N / 2 ? float(read_uv0.y) : float(read_uv0.y - N)
@@ -79,6 +83,7 @@ void main() {
             read_uv1.x < N / 2 ? float(read_uv1.x) : float(read_uv1.x - N),
             read_uv1.y < N / 2 ? float(read_uv1.y) : float(read_uv1.y - N)
         );
+        */
 
         vec2 k0 = (2.0 * PI * k0_idx) / ifft_push_constants.patch_size[layer];
         vec2 k1 = (2.0 * PI * k1_idx) / ifft_push_constants.patch_size[layer];
