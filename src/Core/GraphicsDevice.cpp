@@ -328,14 +328,15 @@ namespace Graphics {
 		vkGetPhysicalDeviceFeatures2(physicalDevice, &deviceFeatures2);
 
 		createInfo.pNext = &deviceFeatures2;
-
-		if (c_EnableValidationLayers) {
-			createInfo.enabledLayerCount	= static_cast<uint32_t>(c_ValidationLayers.size());
-			createInfo.ppEnabledLayerNames	= c_ValidationLayers.data();
-		}
-		else {
+        
+        // Note: Disabled device layers as they're no longer supported.
+//		if (c_EnableValidationLayers) {
+//			createInfo.enabledLayerCount	= static_cast<uint32_t>(c_ValidationLayers.size());
+//			createInfo.ppEnabledLayerNames	= c_ValidationLayers.data();
+//		}
+//		else {
 			createInfo.enabledLayerCount = 0;
-		}
+//		}
 
 		VkResult result = vkCreateDevice(physicalDevice, &createInfo, nullptr, &logicalDevice);
 		assert(result == VK_SUCCESS);
