@@ -63,7 +63,7 @@
            - [x] Separate implementation of compute IDFT/FFT waves from FBM waves
            - [x] Disable IDFT
            - [x] Unique switch to toggle debug/test and real parameters
-           - [ ] IFFT
+           - [x] IFFT
                 - [x] IFFT Height
                 - [x] IFFT Slopes
                 - [x] Fix window minimizing.
@@ -72,7 +72,8 @@
                     - [x] Jacobian Derivatives
                     - [x] Jacobian Foam 
                     - [x] Jacobian Foam Exponential Decay
-                - [ ] Cascaded Wave Spectrum.
+                - [x] Cascaded Wave Spectrum.
+            - [ ] Parameters fine tuning.
         - BRDF
         - HDR bloom pass(?).
         - cinematic tone mapper for HDR bloom pass(?).
@@ -108,7 +109,7 @@ public:
         alignas(16) glm::vec4 LocalSpaceCameraFrustumPlanes[6] = {};
         alignas(4) int Flags = 0;
         alignas(4) int WaveCount = WAVES_COUNT;
-        alignas(4) int ActiveWaveSpectrumCascades = 1;
+        alignas(4) int ActiveWaveSpectrumCascades = CASCADED_WAVE_SPECTRUM_COUNT;
         alignas(4) float SpecularDisplacement = 3.00f;
         alignas(4) float TemporalPhaseExponent = 0.8f;
         alignas(4) float HeightMultiplier = 1.0f;
@@ -208,7 +209,7 @@ private:
 
     const char *WavePresetUI[WavePreset::Wave_PresetCount] = { "Calm", "Moderate", "Rough", "Storm" };
 
-    WavePreset m_SelectedWavePreset = WavePreset::Wave_Calm;
+    WavePreset m_SelectedWavePreset = WavePreset::Wave_Rough;
 
 	Assets::Camera m_Camera = {};
 
@@ -543,9 +544,9 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(1.02f, -0.48f));
             WaveSpectrumData.WindSpeed     = 50.0f;
 
-            WaveCascade[0].Amplitude     = 250.0f;
+            WaveCascade[0].Amplitude     = 5.0f;
             WaveCascade[0].SmallWaveSuppressionThreshold = 15.0f;
-            WaveCascade[0].Choppiness    = -0.5f;
+            WaveCascade[0].Choppiness    = -3.0f;
             WaveCascade[0].PatchSize     = 2000.0f;
             WaveCascade[0].FoamBias      = 1.0f;
             WaveCascade[0].FoamDecayRate = 4.2f;
@@ -562,12 +563,12 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[1].FoamAdd       = 1.0f;
 
             WaveCascade[2].Amplitude     = 1000.0f;
-            WaveCascade[2].SmallWaveSuppressionThreshold = 2.0f;
+            WaveCascade[2].SmallWaveSuppressionThreshold = 0.1f;
             WaveCascade[2].Choppiness    = -2.0f;
-            WaveCascade[2].PatchSize     = 500.0f;
+            WaveCascade[2].PatchSize     = 250.0f;
             WaveCascade[2].FoamBias      = 1.0f;
-            WaveCascade[2].FoamDecayRate = 4.2f;
-            WaveCascade[2].FoamHeightThreshold = 0.4f;
+            WaveCascade[2].FoamDecayRate = 2.0f;
+            WaveCascade[2].FoamHeightThreshold = 0.6f;
             WaveCascade[2].FoamAdd       = 0.4f;
 
             WaveCascade[3].Amplitude     = 2000.0f;
@@ -575,9 +576,9 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[3].Choppiness    = -8.0f;
             WaveCascade[3].PatchSize     = 100.0f;
             WaveCascade[3].FoamBias      = 1.2f;
-            WaveCascade[3].FoamDecayRate = 0.6f;
-            WaveCascade[3].FoamHeightThreshold = 0.8f;
-            WaveCascade[3].FoamAdd       = 2.0f;
+            WaveCascade[3].FoamDecayRate = 2.0f;
+            WaveCascade[3].FoamHeightThreshold = 0.6f;
+            WaveCascade[3].FoamAdd       = 2.4f;
 
         } break;
 
