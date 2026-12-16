@@ -97,7 +97,7 @@ public:
     struct scene_data {
 		alignas(16) glm::mat4 Projection = glm::mat4(1.0f);
 		alignas(16) glm::mat4 View = glm::mat4(1.0f);
-		alignas(16) glm::vec4 LightPosition = glm::vec4(1500.0f, 225.0f, 264.0f, 0.25f);            // w is light strength
+		alignas(16) glm::vec4 LightPosition = glm::vec4(4000.0f, 225.0f, 264.0f, 0.25f);            // w is light strength
 		alignas(16) glm::vec4 LightColor = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);                       // w is empty
         alignas(16) glm::vec4 LightProperties = glm::vec4(0.4f, 11.5f, 0.6f, 1.0f);                 // X = Ambient, Y = Diffuse, Z = Specular
         alignas(16) glm::vec4 WaterMaterial = glm::vec4(0.94f, 1.0f, 1.0f, 32.0f);                  // X = Ambient, Y = Diffuse, Z = Specular, W = Shininess
@@ -540,44 +540,45 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
 
     case WavePreset::Wave_Rough:
         {
-            WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(0.92f, -0.38f));
-            WaveSpectrumData.WindSpeed     = 72.0f;
+            WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(1.02f, -0.48f));
+            WaveSpectrumData.WindSpeed     = 50.0f;
 
-            WaveCascade[0].PatchSize     = 263.0f;
-            WaveCascade[0].Choppiness    = 0.82f;
-            WaveCascade[0].Amplitude     = 40.0f;
-            WaveCascade[0].SmallWaveSuppressionThreshold = 55.0f;
-            WaveCascade[0].FoamBias      = 0.28f;
-            WaveCascade[0].FoamHeightThreshold = 0.22f;
-            WaveCascade[0].FoamAdd       = 0.95f;
+            WaveCascade[0].Amplitude     = 250.0f;
+            WaveCascade[0].SmallWaveSuppressionThreshold = 15.0f;
+            WaveCascade[0].Choppiness    = -0.5f;
+            WaveCascade[0].PatchSize     = 2000.0f;
+            WaveCascade[0].FoamBias      = 1.0f;
             WaveCascade[0].FoamDecayRate = 4.2f;
+            WaveCascade[0].FoamHeightThreshold = 1.0f;
+            WaveCascade[0].FoamAdd       = 1.0f;
 
-            WaveCascade[1].PatchSize     = 59.0f;
-            WaveCascade[1].Choppiness    = 0.65f;
-            WaveCascade[1].Amplitude     = 28.0f;
-            WaveCascade[1].SmallWaveSuppressionThreshold = 11.0f;
-            WaveCascade[1].FoamBias      = 0.22f;
-            WaveCascade[1].FoamHeightThreshold = 0.26f;
-            WaveCascade[1].FoamAdd       = 0.75f;
+            WaveCascade[1].Amplitude     = 500.0f;
+            WaveCascade[1].SmallWaveSuppressionThreshold = 5.0f;
+            WaveCascade[1].Choppiness    = -1.5f;
+            WaveCascade[1].PatchSize     = 1000.0f;
+            WaveCascade[1].FoamBias      = 1.0f;
             WaveCascade[1].FoamDecayRate = 4.2f;
+            WaveCascade[1].FoamHeightThreshold = 1.0f;
+            WaveCascade[1].FoamAdd       = 1.0f;
 
-            WaveCascade[2].PatchSize     = 11.3f;
-            WaveCascade[2].Choppiness    = 0.46f;
-            WaveCascade[2].Amplitude     = 18.0f;
-            WaveCascade[2].SmallWaveSuppressionThreshold = 2.5f;
-            WaveCascade[2].FoamBias      = 0.12f;
-            WaveCascade[2].FoamHeightThreshold = 0.35f;
-            WaveCascade[2].FoamAdd       = 0.45f;
+            WaveCascade[2].Amplitude     = 1000.0f;
+            WaveCascade[2].SmallWaveSuppressionThreshold = 2.0f;
+            WaveCascade[2].Choppiness    = -2.0f;
+            WaveCascade[2].PatchSize     = 500.0f;
+            WaveCascade[2].FoamBias      = 1.0f;
             WaveCascade[2].FoamDecayRate = 4.2f;
+            WaveCascade[2].FoamHeightThreshold = 0.4f;
+            WaveCascade[2].FoamAdd       = 0.4f;
 
-            WaveCascade[3].PatchSize     = 2.6f;
-            WaveCascade[3].Choppiness    = 0.26f;
-            WaveCascade[3].Amplitude     = 9.0f;
-            WaveCascade[3].SmallWaveSuppressionThreshold = 0.45f; // Suppresses micro self-intersection
-            WaveCascade[3].FoamBias      = 0.04f;
-            WaveCascade[3].FoamHeightThreshold = 0.65f;
-            WaveCascade[3].FoamAdd       = 0.15f;
-            WaveCascade[3].FoamDecayRate = 4.2f;
+            WaveCascade[3].Amplitude     = 2000.0f;
+            WaveCascade[3].SmallWaveSuppressionThreshold = 0.0f;
+            WaveCascade[3].Choppiness    = -8.0f;
+            WaveCascade[3].PatchSize     = 100.0f;
+            WaveCascade[3].FoamBias      = 1.2f;
+            WaveCascade[3].FoamDecayRate = 0.6f;
+            WaveCascade[3].FoamHeightThreshold = 0.8f;
+            WaveCascade[3].FoamAdd       = 2.0f;
+
         } break;
 
     case WavePreset::Wave_Storm:
