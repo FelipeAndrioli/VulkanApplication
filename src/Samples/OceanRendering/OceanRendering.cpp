@@ -14,15 +14,15 @@
 #include "./WaveSpectrum/WaveSpectrum.h"
 
 #include <glm.hpp>
-#include <gtc/type_ptr.hpp>
+#include <gtc/type_ptr.hpp> 
 
 #define PI 3.14159265359
 #define WAVES_COUNT 32
-//#define TEST_PARAMETERS_ENABLED
+#define TEST_PARAMETERS_ENABLED
 
 #ifdef TEST_PARAMETERS_ENABLED
 #define QUAD_GRID_VERTEX_COUNT 40
-#define QUAD_VERTEX_DISTANCE 10.0f
+#define QUAD_VERTEX_DISTANCE 32.0f
 #else
 // ORIGINAL PARAMETERS
 #define QUAD_GRID_VERTEX_COUNT 360
@@ -547,7 +547,7 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[0].Amplitude     = 5.0f;
             WaveCascade[0].SmallWaveSuppressionThreshold = 15.0f;
             WaveCascade[0].Choppiness    = -3.0f;
-            WaveCascade[0].PatchSize     = 2000.0f;
+            WaveCascade[0].PatchSize     = 1997.0f;
             WaveCascade[0].FoamBias      = 1.0f;
             WaveCascade[0].FoamDecayRate = 4.2f;
             WaveCascade[0].FoamHeightThreshold = 1.0f;
@@ -556,16 +556,16 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[1].Amplitude     = 500.0f;
             WaveCascade[1].SmallWaveSuppressionThreshold = 5.0f;
             WaveCascade[1].Choppiness    = -1.5f;
-            WaveCascade[1].PatchSize     = 1000.0f;
+            WaveCascade[1].PatchSize     = 941.0f;
             WaveCascade[1].FoamBias      = 1.0f;
             WaveCascade[1].FoamDecayRate = 4.2f;
-            WaveCascade[1].FoamHeightThreshold = 1.0f;
+            WaveCascade[1].FoamHeightThreshold = 0.0f;
             WaveCascade[1].FoamAdd       = 1.0f;
 
             WaveCascade[2].Amplitude     = 1000.0f;
             WaveCascade[2].SmallWaveSuppressionThreshold = 0.1f;
             WaveCascade[2].Choppiness    = -2.0f;
-            WaveCascade[2].PatchSize     = 250.0f;
+            WaveCascade[2].PatchSize     = 257.0f;
             WaveCascade[2].FoamBias      = 1.0f;
             WaveCascade[2].FoamDecayRate = 2.0f;
             WaveCascade[2].FoamHeightThreshold = 0.6f;
@@ -574,7 +574,7 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[3].Amplitude     = 2000.0f;
             WaveCascade[3].SmallWaveSuppressionThreshold = 0.0f;
             WaveCascade[3].Choppiness    = -8.0f;
-            WaveCascade[3].PatchSize     = 100.0f;
+            WaveCascade[3].PatchSize     = 97.0f;
             WaveCascade[3].FoamBias      = 1.2f;
             WaveCascade[3].FoamDecayRate = 2.0f;
             WaveCascade[3].FoamHeightThreshold = 0.6f;
@@ -584,45 +584,47 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
 
     case WavePreset::Wave_Storm:
         {
+
             WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(1.0f, -1.5f));
 
             WaveSpectrumData.WindSpeed     = 250.0f;
 
-            WaveCascade[0].PatchSize     = 3000.0f;
-            WaveCascade[0].Choppiness    = -2.0f;
-            WaveCascade[0].Amplitude     = 50.0f;
-            WaveCascade[0].SmallWaveSuppressionThreshold = 5.0f;
-            WaveCascade[0].FoamBias      = 0.5f;
-            WaveCascade[0].FoamHeightThreshold = 0.03f;
-            WaveCascade[0].FoamAdd       = 1.25f;
-            WaveCascade[0].FoamDecayRate = 2.0f;
+            WaveCascade[0].PatchSize     = 2999.0f;
+            WaveCascade[0].Choppiness    = -2.4f;
+            WaveCascade[0].Amplitude     = 85.0f;
+            WaveCascade[0].SmallWaveSuppressionThreshold = 8.0f;
+            WaveCascade[0].FoamBias      = 0.65f;
+            WaveCascade[0].FoamHeightThreshold = 0.08f;
+            WaveCascade[0].FoamAdd       = 1.45f;
+            WaveCascade[0].FoamDecayRate = 1.4f;
 
-            WaveCascade[1].PatchSize     = 1000.0f;
-            WaveCascade[1].Choppiness    = -3.0f;
-            WaveCascade[1].Amplitude     = 40.0f;
-            WaveCascade[1].SmallWaveSuppressionThreshold = 2.0f;
-            WaveCascade[1].FoamBias      = 0.5f;
-            WaveCascade[1].FoamHeightThreshold = 0.03f;
+            WaveCascade[1].PatchSize     = 997.0f;
+            WaveCascade[1].Choppiness    = -3.2f;
+            WaveCascade[1].Amplitude     = 60.0f;
+            WaveCascade[1].SmallWaveSuppressionThreshold = 3.0f;
+            WaveCascade[1].FoamBias      = 0.75f;
+            WaveCascade[1].FoamHeightThreshold = 0.12f;
             WaveCascade[1].FoamAdd       = 1.25f;
-            WaveCascade[1].FoamDecayRate = 2.0f;
+            WaveCascade[1].FoamDecayRate = 1.8f;
 
-            WaveCascade[2].PatchSize     = 500.0f;
-            WaveCascade[2].Choppiness    = -4.0f;
-            WaveCascade[2].Amplitude     = 30.0f;
+            WaveCascade[2].PatchSize     = 491.0f;
+            WaveCascade[2].Choppiness    = -3.6f;
+            WaveCascade[2].Amplitude     = 40.0f;
             WaveCascade[2].SmallWaveSuppressionThreshold = 1.0f;
-            WaveCascade[2].FoamBias      = 0.5f;
-            WaveCascade[2].FoamHeightThreshold = 0.03f;
-            WaveCascade[2].FoamAdd       = 1.25f;
-            WaveCascade[2].FoamDecayRate = 2.0f;
+            WaveCascade[2].FoamBias      = 0.85f;
+            WaveCascade[2].FoamHeightThreshold = 0.18f;
+            WaveCascade[2].FoamAdd       = 1.0f;
+            WaveCascade[2].FoamDecayRate = 2.4f;
 
-            WaveCascade[3].PatchSize     = 200.0f;
-            WaveCascade[3].Choppiness    = -4.0f;
-            WaveCascade[3].Amplitude     = 20.0f;
+            WaveCascade[3].PatchSize     = 193.0f;
+            WaveCascade[3].Choppiness    = -3.8f;
+            WaveCascade[3].Amplitude     = 25.0f;
             WaveCascade[3].SmallWaveSuppressionThreshold = 0.005f;
-            WaveCascade[3].FoamBias      = 0.5f;
-            WaveCascade[3].FoamHeightThreshold = 0.03f;
-            WaveCascade[3].FoamAdd       = 1.25f;
-            WaveCascade[3].FoamDecayRate = 2.0f;
+            WaveCascade[3].FoamBias      = 0.95f;
+            WaveCascade[3].FoamHeightThreshold = 0.25f;
+            WaveCascade[3].FoamAdd       = 0.85f;
+            WaveCascade[3].FoamDecayRate = 3.0f;
+
         } break;
     }
 }
