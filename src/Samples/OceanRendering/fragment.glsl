@@ -238,6 +238,63 @@ wave_function_result gerstner_wave(vec4 pos, float time, bool circular_waves_ena
 }
 #endif
 
+//Dave Hoskins: "Hash without Sine" (Shadertoy, 2014)
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+// Steven Worley: "A Cellular Texture Basis Function" (SIGGRAPH, 1996)
+// Inigo Quilez: Voronoi - basic
+float cellular_noise(vec2 p) {
+
+    vec2 n = floor(p);
+    vec2 f = fract(p);
+    
+    float min_dist = 1.0;
+
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 neighbor = vec2(float(i), float(j));
+            vec2 pt = hash22(n + neighbor);
+            vec2 diff = neighbor + pt - f;
+
+            min_dist = min(min_dist, dot(diff, diff));
+        }
+    }
+
+    return sqrt(min_dist);
+}
+
+float calculate_detailed_foam(
+    vec2 uv, 
+    float foam_0, 
+    float foam_1, 
+    float foam_2, 
+    float foam_3, 
+    vec2 slope_3) {
+
+    float macro_foam = max(foam_0, foam_1 * 0.85);
+    float micro_foam = max(foam_2 * 0.65, foam_3 * 0.50);
+    float base_foam = macro_foam + micro_foam * smoothstep(0.15, 0.65, macro_foam);
+
+    if (base_foam < 0.05) {
+        return 0.0;
+    }
+
+    float web0 = cellular_noise(uv * 0.85);
+    float web1 = cellular_noise(uv * 2.40 + vec2(17.3, 9.2));
+
+    float slope_detail = clamp(length(slope_3) * 1.5, 0.0, 1.0);
+    float erosion = (web0 * 0.55 + web1 * 0.30 + slope_detail * 0.15);
+
+    float detailed_foam = base_foam - erosion * 0.65;
+    
+    return smoothstep(0.20, 0.55, detailed_foam);
+}
+
 void main() {
 
     bool debug_render_normals               = bool(scene_gpu_data.flags & 1);
@@ -259,8 +316,20 @@ void main() {
 
     vec3 normal = vec3(0.0);
 
-    vec2 slopes = vec2(0.0);
-    float foam = 0.0;
+    vec2 slope = vec2(0.0);
+    vec2 slopes[CASCADED_WAVE_SPECTRUM_COUNT];
+
+    slopes[0] = vec2(0.0);
+    slopes[1] = vec2(0.0);
+    slopes[2] = vec2(0.0);
+    slopes[3] = vec2(0.0);
+
+    float foams[CASCADED_WAVE_SPECTRUM_COUNT];
+
+    foams[0] = 0.0;
+    foams[1] = 0.0;
+    foams[2] = 0.0;
+    foams[3] = 0.0;
 
     for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
         vec2 tex_coords = in_uv / wave_parameters.parameters[wave_spectrum_index].patch_size;
@@ -268,21 +337,32 @@ void main() {
 
         vec4 sample_data = texture(ifft_slopes_foam, vec3(tex_coords, float(wave_spectrum_index)));
 
-        slopes += sample_data.xz;
+        slopes[wave_spectrum_index] = sample_data.xz;
 
-        foam = max(foam, sample_data.y);
+        slope += sample_data.xz;
+
+        foams[wave_spectrum_index] = sample_data.y;
     }
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
-        normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slopes.x, 1.0, -slopes.y));
+        normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slope.x, 1.0, -slope.y));
     } else {
         normal = in_frag_normal;
     }
 
+    float foam = calculate_detailed_foam(in_uv,
+        foams[0],
+        foams[1],
+        foams[2],
+        foams[3],
+        slopes[3]);
+
     if (debug_render_normals) {
 //        pixel_color = vec4(normal * 0.5 + 0.5, 1.0); 
 //        pixel_color = vec4(normal, 1.0); 
-        pixel_color = vec4(vec3(in_uv, 0.0), 1.0); 
+//        pixel_color = vec4(vec3(in_uv, 0.0), 1.0); 
+
+        pixel_color = vec4(vec3(foam), 1.0); 
     } else if (debug_render_world_space_pos) {
         pixel_color = vec4(in_frag_world_space_pos, 1.0);
     } else {
