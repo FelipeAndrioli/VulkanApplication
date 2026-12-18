@@ -336,6 +336,7 @@ private:
     bool m_RenderSkybox = true;
 #endif
 
+    bool m_NoiseFoamEnabled = false;
     bool m_FogEnabled = false;
     bool m_RandomWaveDirectionEnabled = true;
     bool m_GenerateNormalPerFragment = true;
@@ -1797,7 +1798,8 @@ void OceanRendering::Update(const float constantT, const float deltaT, InputSyst
     SampleSceneData.DeltaTime       = deltaT;
     SampleSceneData.ImageWidth      = static_cast<float>(m_ScreenWidth);
     SampleSceneData.ImageHeight     = static_cast<float>(m_ScreenHeight);
-    SampleSceneData.Flags           = (m_FogEnabled                                     << 11
+    SampleSceneData.Flags           = (m_NoiseFoamEnabled                               << 12
+                                        | m_FogEnabled                                  << 11
                                         | m_IFFTHorizontalWavesEnabled                  << 10
                                         | m_IFFTWavesEnabled                            << 9
                                         | m_FBMWavesEnabled                             << 8
@@ -2282,7 +2284,9 @@ void OceanRendering::RenderUI() {
         ImGui::Checkbox("Dispersion Relation enabled", &m_DispersionRelationEnabled);
 
         wave_spectrum_data CurrentWaveSpectrumData = WaveSpectrumData;
-        
+       
+        ImGui::Checkbox("Noise foam enabled", &m_NoiseFoamEnabled);
+
         ImGui::DragFloat("Dispersion Relation Wind speed",      &SampleSceneData.DispersionRelationWindSpeed, 0.1f, 0.0f, 200.0f);
         ImGui::DragFloat("Spectrum Wind speed",                 &WaveSpectrumData.WindSpeed, 1.0f, 0.0f, 1000.0f);
         ImGui::DragFloat2("Wind direction",                     (float*)&WaveSpectrumData.WindDirection, 0.01f, -90.0f, 90.0f);

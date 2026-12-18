@@ -310,6 +310,7 @@ void main() {
     bool ifft_waves_enabled                 = bool(scene_gpu_data.flags & (1 << 9));
     bool ifft_horizontal_waves_enabled      = bool(scene_gpu_data.flags & (1 << 10));
     bool fog_enabled                        = bool(scene_gpu_data.flags & (1 << 11));
+    bool noise_foam_enabled                 = bool(scene_gpu_data.flags & (1 << 12));
 
     float time = scene_gpu_data.time;
     vec4 pos = vec4(in_frag_model_space_pos, 1.0);
@@ -325,6 +326,7 @@ void main() {
     slopes[3] = vec2(0.0);
 
     float foams[CASCADED_WAVE_SPECTRUM_COUNT];
+    float foam = 0.0;
 
     foams[0] = 0.0;
     foams[1] = 0.0;
@@ -342,6 +344,8 @@ void main() {
         slope += sample_data.xz;
 
         foams[wave_spectrum_index] = sample_data.y;
+
+        foam = max(foam, sample_data.y);
     }
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
@@ -350,12 +354,14 @@ void main() {
         normal = in_frag_normal;
     }
 
-    float foam = calculate_detailed_foam(in_uv,
-        foams[0],
-        foams[1],
-        foams[2],
-        foams[3],
-        slopes[3]);
+    if (noise_foam_enabled) {
+        foam = calculate_detailed_foam(in_uv,
+            foams[0],
+            foams[1],
+            foams[2],
+            foams[3],
+            slopes[3]);
+    } 
 
     if (debug_render_normals) {
 //        pixel_color = vec4(normal * 0.5 + 0.5, 1.0); 
