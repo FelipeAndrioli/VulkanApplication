@@ -2033,7 +2033,7 @@ void OceanRendering::RenderScene(const uint32_t currentFrame, const VkCommandBuf
     gfxDevice->TransitionImageLayout(commandBuffer, m_NormalMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::UNORDERED_ACCESS));
 
     gfxDevice->BindDescriptorSet(m_IFFT_AssembleDescriptorSet, commandBuffer, m_IFFT_AssemblePSO.pipelineLayout, 1, 1, false);
-    ComputePass(currentFrame, commandBuffer, &m_IFFT_AssemblePSO, COMPUTE_DISPATCH_GROUPS, COMPUTE_DISPATCH_GROUPS, SampleSceneData.ActiveWaveSpectrumCascades);
+    ComputePass(currentFrame, commandBuffer, &m_IFFT_AssemblePSO, COMPUTE_DISPATCH_GROUPS, COMPUTE_DISPATCH_GROUPS, 1);
 
     gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
     gfxDevice->TransitionImageLayout(commandBuffer, m_NormalMap, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));

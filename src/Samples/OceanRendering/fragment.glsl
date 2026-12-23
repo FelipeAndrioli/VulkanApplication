@@ -292,7 +292,7 @@ float calculate_detailed_foam(
 
     float detailed_foam = base_foam - erosion * 0.65;
     
-    return smoothstep(0.20, 0.55, detailed_foam);
+    return clamp(smoothstep(0.20, 0.55, detailed_foam), 0.0, 1.0);
 }
 
 void main() {
@@ -325,13 +325,7 @@ void main() {
     slopes[2] = vec2(0.0);
     slopes[3] = vec2(0.0);
 
-    float foams[CASCADED_WAVE_SPECTRUM_COUNT];
-    float foam = 0.0;
-
-    foams[0] = 0.0;
-    foams[1] = 0.0;
-    foams[2] = 0.0;
-    foams[3] = 0.0;
+    float foams[CASCADED_WAVE_SPECTRUM_COUNT] = float[](0.0, 0.0, 0.0, 0.0);
 
     for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
         vec2 tex_coords = in_uv / wave_parameters.parameters[wave_spectrum_index].patch_size;
@@ -344,9 +338,23 @@ void main() {
         slope += sample_data.xz;
 
         foams[wave_spectrum_index] = sample_data.y;
-
-        foam = max(foam, sample_data.y);
     }
+
+    float macro_foam = foams[0];
+    
+    float detail_1 = foams[1];
+    float detail_2 = foams[2];
+    float detail_3 = foams[3];
+
+    float micro_detail = (detail_1 * 0.5) + (detail_2 * 0.3) + (detail_3 * 0.2);
+
+    float edge_softness = 0.35;
+    float threshold = 1.0 - macro_foam;
+    float eroded_macro = smoothstep(threshold, threshold + edge_softness, micro_detail) * step(0.01, macro_foam);
+
+    float local_whitecaps = smoothstep(0.35, 0.75, micro_detail);
+
+    float foam = max(eroded_macro, local_whitecaps);
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
         normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slope.x, 1.0, -slope.y));
@@ -380,7 +388,7 @@ void main() {
 
         vec3 light_color = scene_gpu_data.light_color.rgb;
         vec3 foam_color = vec3(1.0);
-        vec3 water_color = mix(scene_gpu_data.water_color.rgb, foam_color, clamp(foam, 0.0, 1.0));
+        vec3 water_color = mix(scene_gpu_data.water_color.rgb, foam_color, foam);
 
         vec3 light_dir = normalize(scene_gpu_data.light_position.xyz - in_frag_world_space_pos);
         vec3 view_dir = normalize(scene_gpu_data.viewer_position.xyz - in_frag_world_space_pos); 

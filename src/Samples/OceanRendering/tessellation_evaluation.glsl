@@ -469,7 +469,7 @@ void main() {
            
             vec4 cascade_displacement = texture(ifft_displacement, vec3(cascade_uv, float(wave_spectrum_index)));
 
-            cascade_displacement.xz *= choppiness_factor;
+//            cascade_displacement.xz *= choppiness_factor;
 
             displacement += cascade_displacement;
 
