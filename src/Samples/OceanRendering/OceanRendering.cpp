@@ -546,48 +546,48 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
 
     case WavePreset::Wave_Rough:
         {
-            WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(1.02f, -0.48f));
-            WaveSpectrumData.WindSpeed     = 50.0f;
+            WaveSpectrumData.WindDirection                  = glm::normalize(glm::vec2(1.02f, -0.48f));
+            WaveSpectrumData.WindSpeed                      = 500.0f;
 
-            WaveCascade[0].Amplitude     = 5.0f;
-            WaveCascade[0].SmallWaveSuppressionThreshold = 15.0f;
-            WaveCascade[0].Choppiness    = -3.0f;
-            WaveCascade[0].PatchSize     = 1997.0f;
-            WaveCascade[0].FoamBias      = 1.0f;
-            WaveCascade[0].FoamDecayRate = 4.2f;
-            WaveCascade[0].FoamHeightThreshold = 1.0f;
-            WaveCascade[0].FoamAdd       = 1.0f;
-            WaveCascade[0].FoamMicroDetailWeight = 0.35f;       // Index 0 holds edge softness!!
+            WaveCascade[0].Amplitude                        = 150.0f;
+            WaveCascade[0].SmallWaveSuppressionThreshold    = 15.0f;
+            WaveCascade[0].Choppiness                       = -1.0f;
+            WaveCascade[0].PatchSize                        = 1997.0f;
+            WaveCascade[0].FoamBias                         = 2.3f;
+            WaveCascade[0].FoamDecayRate                    = 2.5f;
+            WaveCascade[0].FoamHeightThreshold              = 0.0f;
+            WaveCascade[0].FoamAdd                          = 0.5f;
+            WaveCascade[0].FoamMicroDetailWeight            = 0.5f;       // Index 0 holds edge softness!!
 
-            WaveCascade[1].Amplitude     = 500.0f;
-            WaveCascade[1].SmallWaveSuppressionThreshold = 5.0f;
-            WaveCascade[1].Choppiness    = -1.5f;
-            WaveCascade[1].PatchSize     = 941.0f;
-            WaveCascade[1].FoamBias      = 1.0f;
-            WaveCascade[1].FoamDecayRate = 4.2f;
-            WaveCascade[1].FoamHeightThreshold = 0.0f;
-            WaveCascade[1].FoamAdd       = 1.0f;
-            WaveCascade[1].FoamMicroDetailWeight = 0.5f;
+            WaveCascade[1].Amplitude                        = 100.0f;
+            WaveCascade[1].SmallWaveSuppressionThreshold    = 7.0f;
+            WaveCascade[1].Choppiness                       = -3.0f;
+            WaveCascade[1].PatchSize                        = 941.0f;
+            WaveCascade[1].FoamBias                         = 2.0f;
+            WaveCascade[1].FoamDecayRate                    = 1.5f;
+            WaveCascade[1].FoamHeightThreshold              = 0.5f;
+            WaveCascade[1].FoamAdd                          = 0.4f;
+            WaveCascade[1].FoamMicroDetailWeight            = 0.090f;
 
-            WaveCascade[2].Amplitude     = 1000.0f;
-            WaveCascade[2].SmallWaveSuppressionThreshold = 0.1f;
-            WaveCascade[2].Choppiness    = -2.0f;
-            WaveCascade[2].PatchSize     = 257.0f;
-            WaveCascade[2].FoamBias      = 1.0f;
-            WaveCascade[2].FoamDecayRate = 2.0f;
-            WaveCascade[2].FoamHeightThreshold = 0.6f;
-            WaveCascade[2].FoamAdd       = 0.4f;
-            WaveCascade[2].FoamMicroDetailWeight = 0.3f;
+            WaveCascade[2].Amplitude                        = 70.0f;
+            WaveCascade[2].SmallWaveSuppressionThreshold    = 0.5f;
+            WaveCascade[2].Choppiness                       = -3.0f;
+            WaveCascade[2].PatchSize                        = 257.0f;
+            WaveCascade[2].FoamBias                         = 1.5f;
+            WaveCascade[2].FoamDecayRate                    = 1.5f;
+            WaveCascade[2].FoamHeightThreshold              = 0.5f;
+            WaveCascade[2].FoamAdd                          = 0.4f;
+            WaveCascade[2].FoamMicroDetailWeight            = 0.26f;
 
-            WaveCascade[3].Amplitude     = 2000.0f;
-            WaveCascade[3].SmallWaveSuppressionThreshold = 0.0f;
-            WaveCascade[3].Choppiness    = -8.0f;
-            WaveCascade[3].PatchSize     = 97.0f;
-            WaveCascade[3].FoamBias      = 1.2f;
-            WaveCascade[3].FoamDecayRate = 2.0f;
-            WaveCascade[3].FoamHeightThreshold = 0.6f;
-            WaveCascade[3].FoamAdd       = 2.4f;
-            WaveCascade[3].FoamMicroDetailWeight = 0.2f;
+            WaveCascade[3].Amplitude                        = 50.0f;
+            WaveCascade[3].SmallWaveSuppressionThreshold    = 0.0f;
+            WaveCascade[3].Choppiness                       = -8.0f;
+            WaveCascade[3].PatchSize                        = 97.0f;
+            WaveCascade[3].FoamBias                         = 1.23f;
+            WaveCascade[3].FoamDecayRate                    = 1.5f;
+            WaveCascade[3].FoamHeightThreshold              = 0.082f;
+            WaveCascade[3].FoamAdd                          = 0.46f;
+            WaveCascade[3].FoamMicroDetailWeight            = 0.76f;
         
         } break;
 
