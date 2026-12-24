@@ -170,6 +170,10 @@ public:
         alignas(4) float FoamDecayRate = 5.0f;
         alignas(4) float FoamHeightThreshold = 0.996f;
         alignas(4) float FoamAdd = 0.91f;
+        alignas(4) float FoamMicroDetailWeight = 0.0f;
+        alignas(4) float Padding1 = 0.0f;
+        alignas(4) float Padding2 = 0.0f;
+        alignas(4) float Padding3 = 0.0f;
 
         // Parameters that are different and triggers another spectrum generation
         // I'll put this in a separate function later
@@ -553,6 +557,7 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[0].FoamDecayRate = 4.2f;
             WaveCascade[0].FoamHeightThreshold = 1.0f;
             WaveCascade[0].FoamAdd       = 1.0f;
+            WaveCascade[0].FoamMicroDetailWeight = 0.35f;       // Index 0 holds edge softness!!
 
             WaveCascade[1].Amplitude     = 500.0f;
             WaveCascade[1].SmallWaveSuppressionThreshold = 5.0f;
@@ -562,6 +567,7 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[1].FoamDecayRate = 4.2f;
             WaveCascade[1].FoamHeightThreshold = 0.0f;
             WaveCascade[1].FoamAdd       = 1.0f;
+            WaveCascade[1].FoamMicroDetailWeight = 0.5f;
 
             WaveCascade[2].Amplitude     = 1000.0f;
             WaveCascade[2].SmallWaveSuppressionThreshold = 0.1f;
@@ -571,6 +577,7 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[2].FoamDecayRate = 2.0f;
             WaveCascade[2].FoamHeightThreshold = 0.6f;
             WaveCascade[2].FoamAdd       = 0.4f;
+            WaveCascade[2].FoamMicroDetailWeight = 0.3f;
 
             WaveCascade[3].Amplitude     = 2000.0f;
             WaveCascade[3].SmallWaveSuppressionThreshold = 0.0f;
@@ -580,7 +587,8 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
             WaveCascade[3].FoamDecayRate = 2.0f;
             WaveCascade[3].FoamHeightThreshold = 0.6f;
             WaveCascade[3].FoamAdd       = 2.4f;
-
+            WaveCascade[3].FoamMicroDetailWeight = 0.2f;
+        
         } break;
 
     case WavePreset::Wave_Storm:
@@ -2316,6 +2324,12 @@ void OceanRendering::RenderUI() {
                 ImGui::DragFloat("Foam Decay Rate",             &WaveCascade[WaveSpectrumIndex].FoamDecayRate, 0.01f, -10.0f, 10.0f);
                 ImGui::DragFloat("Foam Threshold",              &WaveCascade[WaveSpectrumIndex].FoamHeightThreshold, 0.0001f, -10.0f, 10.0f);
                 ImGui::DragFloat("Foam Add",                    &WaveCascade[WaveSpectrumIndex].FoamAdd, 0.001f, -10.0f, 10.0f);
+
+                if (WaveSpectrumIndex == 0) {
+                    ImGui::DragFloat("Foam edge softness", &WaveCascade[WaveSpectrumIndex].FoamMicroDetailWeight, 0.01f, 0.0f, 1.0f);
+                } else {
+                    ImGui::DragFloat("Foam micro detail weight", &WaveCascade[WaveSpectrumIndex].FoamMicroDetailWeight, 0.01f, 0.0f, 1.0f);
+                }
 
                 if (CurrentParameters != WaveCascade[WaveSpectrumIndex]) {
                     m_RegenerateIFFTResources = true;

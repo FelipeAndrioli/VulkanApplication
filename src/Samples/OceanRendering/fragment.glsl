@@ -66,6 +66,10 @@ struct wave_cascade {
     float foam_decay_rate;
     float foam_height_threshold;
     float foam_add;
+    float foam_micro_detail_weight;
+    float padding1;
+    float padding2;
+    float padding3;
 };
 
 layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
@@ -326,6 +330,7 @@ void main() {
     slopes[3] = vec2(0.0);
 
     float foams[CASCADED_WAVE_SPECTRUM_COUNT] = float[](0.0, 0.0, 0.0, 0.0);
+    float micro_detail_weight[CASCADED_WAVE_SPECTRUM_COUNT] = float[](0.0, 0.0, 0.0, 0.0);
 
     for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
         vec2 tex_coords = in_uv / wave_parameters.parameters[wave_spectrum_index].patch_size;
@@ -338,17 +343,21 @@ void main() {
         slope += sample_data.xz;
 
         foams[wave_spectrum_index] = sample_data.y;
+        micro_detail_weight[wave_spectrum_index] = wave_parameters.parameters[wave_spectrum_index].foam_micro_detail_weight;
     }
 
     float macro_foam = foams[0];
     
-    float detail_1 = foams[1];
-    float detail_2 = foams[2];
-    float detail_3 = foams[3];
+//    float micro_detail = (detail_1 * 0.5) + (detail_2 * 0.3) + (detail_3 * 0.2);
+    float micro_detail = (foams[1] * micro_detail_weight[1]) 
+        + (foams[2] * micro_detail_weight[2]) 
+        + (foams[3] * micro_detail_weight[3]);
 
-    float micro_detail = (detail_1 * 0.5) + (detail_2 * 0.3) + (detail_3 * 0.2);
-
-    float edge_softness = 0.35;
+//    float edge_softness = 0.35;
+//  Note: Since wave 0 won't have impact over micro detail, I'll use its weight 
+//  slot to hold edge softness value.
+    
+    float edge_softness = micro_detail_weight[0];
     float threshold = 1.0 - macro_foam;
     float eroded_macro = smoothstep(threshold, threshold + edge_softness, micro_detail) * step(0.01, macro_foam);
 
