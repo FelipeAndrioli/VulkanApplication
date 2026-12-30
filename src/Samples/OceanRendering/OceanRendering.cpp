@@ -22,11 +22,12 @@
 
 #ifdef TEST_PARAMETERS_ENABLED
 #define QUAD_GRID_VERTEX_COUNT 40
+//#define QUAD_GRID_VERTEX_COUNT 400
 #define QUAD_VERTEX_DISTANCE 32.0f
 #else
 // ORIGINAL PARAMETERS
 #define QUAD_GRID_VERTEX_COUNT 360
-#define QUAD_VERTEX_DISTANCE 10.0f
+#define QUAD_VERTEX_DISTANCE 32.0f
 #endif
 
 #define DISPLACEMENT_MAP_DIMENSION 256 
@@ -98,9 +99,9 @@ public:
     struct scene_data {
 		alignas(16) glm::mat4 Projection = glm::mat4(1.0f);
 		alignas(16) glm::mat4 View = glm::mat4(1.0f);
-		alignas(16) glm::vec4 LightPosition = glm::vec4(4000.0f, 225.0f, 264.0f, 0.25f);            // w is light strength
+		alignas(16) glm::vec4 LightPosition = glm::vec4(4000.0f, 4000.0f, 264.0f, 0.25f);           // w is light strength
 		alignas(16) glm::vec4 LightColor = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);                       // w is empty
-        alignas(16) glm::vec4 LightProperties = glm::vec4(0.4f, 11.5f, 0.6f, 1.0f);                 // X = Ambient, Y = Diffuse, Z = Specular
+        alignas(16) glm::vec4 LightProperties = glm::vec4(0.4f, 3.5f, 0.6f, 1.0f);                  // X = Ambient, Y = Diffuse, Z = Specular
         alignas(16) glm::vec4 WaterMaterial = glm::vec4(0.94f, 1.0f, 1.0f, 32.0f);                  // X = Ambient, Y = Diffuse, Z = Specular, W = Shininess
         alignas(16) glm::vec4 WaterColor = glm::vec4(0.00858454f, 0.105058f, 0.0814091f, 0.0f);     // w is empty 
 		alignas(16) glm::vec4 Sun = glm::vec4(0.0f, 0.0f, 0.05f, 5.0f);                             // xy -> pos; z -> radius; w -> strength
@@ -125,11 +126,11 @@ public:
         alignas(4) float SineFBMFrequencyMultiplier = 1.315;  // must be greater than 1.0
 //        alignas(4) float TessellationMinThreshold = 40.0f;
         alignas(4) float TessellationMinThreshold = 100.0f;
-        alignas(4) float TessellationMaxThreshold = 700.0f;
+        alignas(4) float TessellationMaxThreshold = 2000.0f;
         alignas(4) float TessellationLevelMin = 1.0f;
         alignas(4) float TessellationLevelMax = 32.0f;
 //        alignas(4) float TessellationStep = 6.0f;
-        alignas(4) float TessellationStep = 1.0f;
+        alignas(4) float TessellationStep = 3.5f;
         alignas(4) float ReflectionStrength = 0.660f;
         alignas(4) float ImageWidth = 0.0f;
         alignas(4) float ImageHeight = 0.0f;
@@ -593,47 +594,48 @@ void OceanRendering::GenerateWaveCascade(WavePreset SelectedWavePreset) {
 
     case WavePreset::Wave_Storm:
         {
+            WaveSpectrumData.WindDirection                  = glm::normalize(glm::vec2(1.02f, -0.48f));
+            WaveSpectrumData.WindSpeed                      = 2500.0f;
 
-            WaveSpectrumData.WindDirection = glm::normalize(glm::vec2(1.0f, -1.5f));
+            WaveCascade[0].Amplitude                        = 1150.0f;
+            WaveCascade[0].SmallWaveSuppressionThreshold    = 15.0f;
+            WaveCascade[0].Choppiness                       = -0.5f;
+            WaveCascade[0].PatchSize                        = 997.0f;
+            WaveCascade[0].FoamBias                         = 2.3f;
+            WaveCascade[0].FoamDecayRate                    = 2.5f;
+            WaveCascade[0].FoamHeightThreshold              = 0.0f;
+            WaveCascade[0].FoamAdd                          = 0.5f;
+            WaveCascade[0].FoamMicroDetailWeight            = 0.5f;       // Index 0 holds edge softness!!
 
-            WaveSpectrumData.WindSpeed     = 250.0f;
+            WaveCascade[1].Amplitude                        = 700.0f;
+            WaveCascade[1].SmallWaveSuppressionThreshold    = 7.0f;
+            WaveCascade[1].Choppiness                       = -1.0f;
+            WaveCascade[1].PatchSize                        = 541.0f;
+            WaveCascade[1].FoamBias                         = 2.0f;
+            WaveCascade[1].FoamDecayRate                    = 1.5f;
+            WaveCascade[1].FoamHeightThreshold              = 1.3f;
+            WaveCascade[1].FoamAdd                          = 0.4f;
+            WaveCascade[1].FoamMicroDetailWeight            = 0.210f;
 
-            WaveCascade[0].PatchSize     = 2999.0f;
-            WaveCascade[0].Choppiness    = -2.4f;
-            WaveCascade[0].Amplitude     = 85.0f;
-            WaveCascade[0].SmallWaveSuppressionThreshold = 8.0f;
-            WaveCascade[0].FoamBias      = 0.65f;
-            WaveCascade[0].FoamHeightThreshold = 0.08f;
-            WaveCascade[0].FoamAdd       = 1.45f;
-            WaveCascade[0].FoamDecayRate = 1.4f;
+            WaveCascade[2].Amplitude                        = 500.0f;
+            WaveCascade[2].SmallWaveSuppressionThreshold    = 1.0f;
+            WaveCascade[2].Choppiness                       = -2.0f;
+            WaveCascade[2].PatchSize                        = 257.0f;
+            WaveCascade[2].FoamBias                         = 1.5f;
+            WaveCascade[2].FoamDecayRate                    = 1.5f;
+            WaveCascade[2].FoamHeightThreshold              = 1.0f;
+            WaveCascade[2].FoamAdd                          = 0.4f;
+            WaveCascade[2].FoamMicroDetailWeight            = 0.0f;
 
-            WaveCascade[1].PatchSize     = 997.0f;
-            WaveCascade[1].Choppiness    = -3.2f;
-            WaveCascade[1].Amplitude     = 60.0f;
-            WaveCascade[1].SmallWaveSuppressionThreshold = 3.0f;
-            WaveCascade[1].FoamBias      = 0.75f;
-            WaveCascade[1].FoamHeightThreshold = 0.12f;
-            WaveCascade[1].FoamAdd       = 1.25f;
-            WaveCascade[1].FoamDecayRate = 1.8f;
-
-            WaveCascade[2].PatchSize     = 491.0f;
-            WaveCascade[2].Choppiness    = -3.6f;
-            WaveCascade[2].Amplitude     = 40.0f;
-            WaveCascade[2].SmallWaveSuppressionThreshold = 1.0f;
-            WaveCascade[2].FoamBias      = 0.85f;
-            WaveCascade[2].FoamHeightThreshold = 0.18f;
-            WaveCascade[2].FoamAdd       = 1.0f;
-            WaveCascade[2].FoamDecayRate = 2.4f;
-
-            WaveCascade[3].PatchSize     = 193.0f;
-            WaveCascade[3].Choppiness    = -3.8f;
-            WaveCascade[3].Amplitude     = 25.0f;
-            WaveCascade[3].SmallWaveSuppressionThreshold = 0.005f;
-            WaveCascade[3].FoamBias      = 0.95f;
-            WaveCascade[3].FoamHeightThreshold = 0.25f;
-            WaveCascade[3].FoamAdd       = 0.85f;
-            WaveCascade[3].FoamDecayRate = 3.0f;
-
+            WaveCascade[3].Amplitude                        = 200.0f;
+            WaveCascade[3].SmallWaveSuppressionThreshold    = 0.0f;
+            WaveCascade[3].Choppiness                       = -3.0f;
+            WaveCascade[3].PatchSize                        = 97.0f;
+            WaveCascade[3].FoamBias                         = 1.33f;
+            WaveCascade[3].FoamDecayRate                    = 1.5f;
+            WaveCascade[3].FoamHeightThreshold              = 0.1f;
+            WaveCascade[3].FoamAdd                          = 0.46f;
+            WaveCascade[3].FoamMicroDetailWeight            = 0.35f;
         } break;
     }
 }
@@ -1490,8 +1492,8 @@ void OceanRendering::StartUp() {
     m_PostEffectsRenderTarget = std::make_unique<Graphics::PostEffectsRenderTarget>(m_ScreenWidth, m_ScreenHeight);
 
 	m_Camera.Init(InitialCameraPosition, InitialCameraFov, InitialCameraYaw, InitialCameraPitch, m_ScreenWidth, m_ScreenHeight);
-    m_Camera.Far = 4000.0f;
-    m_Camera.MovementSpeed = 0.1f;
+    m_Camera.Far = 16000.0f;
+    m_Camera.MovementSpeed = 1.0f;
 
     m_SkyboxTexture = TextureLoader::LoadCubemapTexture("./Textures/kloofendal_48d_partly_cloudy_puresky_8k.hdr");
 
@@ -2316,14 +2318,14 @@ void OceanRendering::RenderUI() {
             if (ImGui::TreeNode(WaveSpectrumID.c_str())) { 
                 wave_cascade_data CurrentParameters = WaveCascade[WaveSpectrumIndex];
 
-                ImGui::DragFloat("Amplitude",                   &WaveCascade[WaveSpectrumIndex].Amplitude, 0.001f, 0.0f, 10.0f);
-                ImGui::DragFloat("Small wave suppression",      &WaveCascade[WaveSpectrumIndex].SmallWaveSuppressionThreshold, 0.001f, 0.0f, 10.0f);
-                ImGui::DragFloat("Choppiness Scale Factor",     &WaveCascade[WaveSpectrumIndex].Choppiness, 0.001f, 0.0f, 10.0f);
-                ImGui::DragFloat("Patch size",                  &WaveCascade[WaveSpectrumIndex].PatchSize, 1.0f, 0.0f, 2000.0f);
-                ImGui::DragFloat("Foam Bias",                   &WaveCascade[WaveSpectrumIndex].FoamBias, 0.0001f, -10.0f, 10.0f);
-                ImGui::DragFloat("Foam Decay Rate",             &WaveCascade[WaveSpectrumIndex].FoamDecayRate, 0.01f, -10.0f, 10.0f);
-                ImGui::DragFloat("Foam Threshold",              &WaveCascade[WaveSpectrumIndex].FoamHeightThreshold, 0.0001f, -10.0f, 10.0f);
-                ImGui::DragFloat("Foam Add",                    &WaveCascade[WaveSpectrumIndex].FoamAdd, 0.001f, -10.0f, 10.0f);
+                ImGui::DragFloat("Amplitude",                   &WaveCascade[WaveSpectrumIndex].Amplitude, 0.1f, 0.0f, 10.0f);
+                ImGui::DragFloat("Small wave suppression",      &WaveCascade[WaveSpectrumIndex].SmallWaveSuppressionThreshold, 0.1f, 0.0f, 10.0f);
+                ImGui::DragFloat("Choppiness Scale Factor",     &WaveCascade[WaveSpectrumIndex].Choppiness, 0.1f, -20.0f, 0.0f);
+                ImGui::DragFloat("Patch size",                  &WaveCascade[WaveSpectrumIndex].PatchSize, 1.0f, 0.0f, 20000.0f);
+                ImGui::DragFloat("Foam Bias",                   &WaveCascade[WaveSpectrumIndex].FoamBias, 0.1f, -10.0f, 10.0f);
+                ImGui::DragFloat("Foam Decay Rate",             &WaveCascade[WaveSpectrumIndex].FoamDecayRate, 0.1f, -10.0f, 10.0f);
+                ImGui::DragFloat("Foam Threshold",              &WaveCascade[WaveSpectrumIndex].FoamHeightThreshold, 0.1f, 0.0f, 10.0f);
+                ImGui::DragFloat("Foam Add",                    &WaveCascade[WaveSpectrumIndex].FoamAdd, 0.1f, -10.0f, 10.0f);
 
                 if (WaveSpectrumIndex == 0) {
                     ImGui::DragFloat("Foam edge softness", &WaveCascade[WaveSpectrumIndex].FoamMicroDetailWeight, 0.01f, 0.0f, 1.0f);
