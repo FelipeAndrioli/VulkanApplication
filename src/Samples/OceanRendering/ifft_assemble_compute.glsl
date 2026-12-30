@@ -94,7 +94,7 @@ void main() {
     for (int layer = 0; layer < scene_gpu_data.active_wave_spectrum_cascades; layer++) {
 
         float choppiness = wave_parameters.parameters[layer].choppiness;
-        float scale = wave_parameters.parameters[0].patch_size / wave_parameters.parameters[layer].patch_size;
+        float scale = float(int(wave_parameters.parameters[0].patch_size / wave_parameters.parameters[layer].patch_size));
 
         vec2 uv = base_uv * scale;
         ivec3 native_uv = ivec3(texel, layer);
