@@ -40,15 +40,6 @@
 // Note: Dispatch group counts should be computed by <target computations size> / <shader local group size> 
 
 /*
-    
-    Notes on Cacaded wave spectrum.
-
-    Change image of a single level to Texture2DArray with however many levels of cascade we'll have. 
-
-    Adjust the dispatch calls to be based in the cascade level so we don't need to increase the number of IFFT dispatches.
-*/
-
-/*
     TODO's:
         - FFT for non-tiling water
            - [x] CPU implementation of Discrete Fourier Transform to understand the algorithm
@@ -74,11 +65,18 @@
                     - [x] Jacobian Foam 
                     - [x] Jacobian Foam Exponential Decay
                 - [x] Cascaded Wave Spectrum.
-            - [ ] Parameters fine tuning.
-        - BRDF
-        - HDR bloom pass(?).
-        - cinematic tone mapper for HDR bloom pass(?).
+            - [x] Parameters fine tuning.
+        - [ ] Foam fix
+        - [ ] Large Ocean Tilling Fix
+        - [ ] BRDF
+        - [ ] HDR bloom pass
+        - [ ] cinematic tone mapper for HDR bloom pass
+        - [ ]
+            - [ ] shrink wave_cascade_data structure when sending to the GPU.
+            - [ ] Refactor StartUp function
+            - [ ] Refactor IFFT and wave related resources creation.
 */
+
 
 class OceanRendering : public Application::IScene {
 public:
@@ -124,12 +122,10 @@ public:
         alignas(4) float SineFBMFrequency = 0.05f;
         alignas(4) float SineFBMWaveAmplitudeMultiplier = 0.780f; // must be smaller than 1.0
         alignas(4) float SineFBMFrequencyMultiplier = 1.315;  // must be greater than 1.0
-//        alignas(4) float TessellationMinThreshold = 40.0f;
         alignas(4) float TessellationMinThreshold = 100.0f;
         alignas(4) float TessellationMaxThreshold = 2000.0f;
         alignas(4) float TessellationLevelMin = 1.0f;
         alignas(4) float TessellationLevelMax = 32.0f;
-//        alignas(4) float TessellationStep = 6.0f;
         alignas(4) float TessellationStep = 3.5f;
         alignas(4) float ReflectionStrength = 0.660f;
         alignas(4) float ImageWidth = 0.0f;
@@ -160,7 +156,6 @@ public:
     } WaveSpectrumData;
 
     // Note: we don't need all that to be sent to the GPU.
-    // TODO: shrink this data structure when sending to the GPU.
     struct wave_cascade_data {
 
         alignas(4) float PatchSize = 0.0f;
@@ -187,7 +182,6 @@ public:
 
     } WaveCascade[CASCADED_WAVE_SPECTRUM_COUNT];
 
-//	const glm::vec3 InitialCameraPosition = glm::vec3(-397.0f, 7.0f, -15.0f);
 	const glm::vec3 InitialCameraPosition = glm::vec3(-397.0f, 53.0f, -15.0f);
 
 	const float InitialCameraFov	= 45.0f;
@@ -225,13 +219,10 @@ private:
     Graphics::Texture m_SkyboxTexture = {};
 
     std::shared_ptr<Assets::Model> m_WaterModel;
-//    std::shared_ptr<Assets::Model> m_SkyboxCube;
 
     Graphics::RenderPassDescription m_OffscreenRenderPassDescription = {};
     Graphics::RenderPassDescription m_HDRPostEffectsRenderPassDescription = {};
 
-//    Graphics::GPUImage m_DisplacementMap = {};
-//    Graphics::GPUImage m_DisplacementNormalMap = {};
     Graphics::GPUImage m_OffscreenPassColor = {};
     Graphics::GPUImage m_OffscreenPassResolvedColor = {};
     Graphics::GPUImage m_OffscreenDepth = {};
@@ -265,11 +256,6 @@ private:
     Graphics::InputLayout m_FrameInputLayout = {};
 	VkDescriptorSetLayout m_FrameDescriptorSetLayout = VK_NULL_HANDLE;
 	std::array<VkDescriptorSet, Graphics::FRAMES_IN_FLIGHT> m_FrameDescriptorSet = { VK_NULL_HANDLE };
-//	std::array<VkDescriptorSet, Graphics::FRAMES_IN_FLIGHT> m_IFFT_DescriptorSet = { VK_NULL_HANDLE };
-
-//    Graphics::InputLayout m_DisplacementComputeInputLayout = {};
-//    VkDescriptorSetLayout m_DisplacementDescriptorSetLayout = VK_NULL_HANDLE;
-//    std::array<VkDescriptorSet, Graphics::FRAMES_IN_FLIGHT> m_DisplacementComputeDescriptorSet = { VK_NULL_HANDLE };
 
     VkDescriptorSet m_ImGuiWaveDispersionRelationHeight = VK_NULL_HANDLE;
     VkDescriptorSet m_ImGuiWaveDispersionRelationSlopes = VK_NULL_HANDLE;
@@ -383,7 +369,6 @@ private:
         uint32_t dispatchGroupsX, 
         uint32_t dispatchGroupsY,
         uint32_t dispatchGroupsZ = 1) const;
-//    void DispersionRelationPass(const uint32_t currentFrame, const VkCommandBuffer& commandBuffer, Graphics::PipelineState *pipeline) const;
 
     glm::vec2 CalculateScreenSpaceLightPos(const glm::mat4& Projection, const glm::mat4& View, const glm::vec3& WorldSpaceLightPos);
    
@@ -1113,7 +1098,6 @@ void OceanRendering::CreateWaveSpectrum() {
         .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT),
         .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-//        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
         .ViewType       = CASCADED_WAVE_SPECTRUM_COUNT > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
         .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
         .ImageType      = VK_IMAGE_TYPE_2D,
@@ -1209,26 +1193,6 @@ void OceanRendering::CreateDispersionRelationWaveResources(const VkCommandBuffer
 
     Graphics::GraphicsDevice *gfxDevice = Graphics::GetDevice();
 
-    /*
-    ImageDescription DispersionRelationHeightDescription = {
-        .Width          = WAVE_SPECTRUM_DIMENSION,
-        .Height         = WAVE_SPECTRUM_DIMENSION,
-        .MipLevels      = 1,
-        .LayerCount     = 1,
-        .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32_FLOAT),
-        .Tiling         = VK_IMAGE_TILING_OPTIMAL,
-        .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT),
-        .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
-        .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
-        .ImageType      = VK_IMAGE_TYPE_2D,
-        .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT, 
-        .AspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
-        .MultiViewImage = true
-    };
-    */
-
     ImageDescription DispersionRelationImageDescription = {
         .Width          = WAVE_SPECTRUM_DIMENSION,
         .Height         = WAVE_SPECTRUM_DIMENSION,
@@ -1292,8 +1256,6 @@ void OceanRendering::CreateIDFTComputeResources(const VkCommandBuffer *CommandBu
     ImageDescription desc = {
         .Width          = WAVE_SPECTRUM_DIMENSION,
         .Height         = WAVE_SPECTRUM_DIMENSION,
-//        .Width          = 512,
-//        .Height         = 512,
         .MipLevels      = 1,
         .LayerCount     = 1,
         .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32B32A32_FLOAT),
@@ -1467,8 +1429,6 @@ glm::vec2 OceanRendering::CalculateScreenSpaceLightPos(const glm::mat4& Projecti
 
 void OceanRendering::StartUp() {
 
-    // TODO: This function needs some better organization
-
     Graphics::GraphicsDevice* gfxDevice = Graphics::GetDevice();
 
     m_ScreenWidth	= settings.Width;
@@ -1519,59 +1479,10 @@ void OceanRendering::StartUp() {
     gfxDevice->LoadShader(VK_SHADER_STAGE_COMPUTE_BIT, m_IFFT_HorizontalDisplacementComputeShader, "../src/Samples/OceanRendering/ifft_horizontal_displacement_compute.glsl");
     gfxDevice->LoadShader(VK_SHADER_STAGE_COMPUTE_BIT, m_IFFT_AssembleComputeShader, "../src/Samples/OceanRendering/ifft_assemble_compute.glsl");
     gfxDevice->LoadShader(VK_SHADER_STAGE_COMPUTE_BIT, m_WaveDispersionRelationComputeShader, "../src/Samples/OceanRendering/dispersion_relation_compute.glsl");
-//    gfxDevice->LoadShader(VK_SHADER_STAGE_COMPUTE_BIT, m_DisplacementComputeShader, "../src/Samples/OceanRendering/surface_displacement_compute.glsl");
 
 #ifdef IDFT_DISABLED
     gfxDevice->LoadShader(VK_SHADER_STAGE_COMPUTE_BIT, m_IDFTComputeShader, "../src/Samples/OceanRendering/idft_compute.glsl");
 #endif
-
-    /*
-    ImageDescription displacementImageDesc = {
-        .Width          = DISPLACEMENT_MAP_DIMENSION,
-        .Height         = DISPLACEMENT_MAP_DIMENSION,
-        .MipLevels      = 1,
-        .LayerCount     = 1,
-        .Format         = gfxDevice->ConvertFormat(Graphics::Format::R32G32B32A32_FLOAT),
-        .Tiling         = VK_IMAGE_TILING_OPTIMAL,
-        .Usage          = static_cast<VkImageUsageFlagBits>(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT),
-        .MemoryProperty = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        .AspectFlags    = VK_IMAGE_ASPECT_COLOR_BIT,
-        .ViewType       = VK_IMAGE_VIEW_TYPE_2D,
-        .MsaaSamples    = static_cast<VkSampleCountFlagBits>(1),
-        .ImageType      = VK_IMAGE_TYPE_2D,
-        .AddressMode    = VK_SAMPLER_ADDRESS_MODE_REPEAT, 
-	};
-
-    gfxDevice->CreateImage(m_DisplacementMap, displacementImageDesc);
-    gfxDevice->CreateImageView(m_DisplacementMap);
-    gfxDevice->CreateImageSampler(m_DisplacementMap);
-    gfxDevice->TransitionImageLayout(m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
-
-    displacementImageDesc.Format = gfxDevice->ConvertFormat(Graphics::Format::R16G16B16A16_FLOAT);
-
-    gfxDevice->CreateImage(m_DisplacementNormalMap, displacementImageDesc);
-    gfxDevice->CreateImageView(m_DisplacementNormalMap);
-    gfxDevice->CreateImageSampler(m_DisplacementNormalMap);
-    gfxDevice->TransitionImageLayout(m_DisplacementNormalMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
-
-    m_DisplacementComputeInputLayout = {
-        .pushConstants = {},
-        .bindings = {
-            { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT },   // wave specific parameters 
-            { 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },    // Output displacement texture for compute pipeline
-            { 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT },    // Output displacement normal texture for compute pipeline
-        }
-    };
-
-    gfxDevice->CreateDescriptorSetLayout(m_DisplacementDescriptorSetLayout, m_DisplacementComputeInputLayout.bindings);
-
-    for (int i = 0; i < Graphics::FRAMES_IN_FLIGHT; i++) {
-        gfxDevice->CreateDescriptorSet(m_DisplacementDescriptorSetLayout, m_DisplacementComputeDescriptorSet[i]);
-        gfxDevice->WriteDescriptor(m_DisplacementComputeInputLayout.bindings[0], m_DisplacementComputeDescriptorSet[i], m_WaveParametersUBO);
-        gfxDevice->WriteDescriptor(m_DisplacementComputeInputLayout.bindings[1], m_DisplacementComputeDescriptorSet[i], m_DisplacementMap);
-        gfxDevice->WriteDescriptor(m_DisplacementComputeInputLayout.bindings[2], m_DisplacementComputeDescriptorSet[i], m_DisplacementNormalMap);
-    }
-    */
 
 	m_FrameInputLayout = {
 		.pushConstants = {
@@ -1579,8 +1490,6 @@ void OceanRendering::StartUp() {
 		},
 		.bindings = {
 			{ 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_ALL },			
-//            { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT },                                     // Resulting displacement texture 
-//            { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT },                                     // Resulting displacement normal texture 
 			{ 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT },	                                                    // Skybox texture
 			{ 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT },	                                                    // Offscreen pass color result texture
 			{ 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT },	                                                    // Offscreen pass depth result texture
@@ -1590,40 +1499,14 @@ void OceanRendering::StartUp() {
 		}
 	};
 
-    /*
-    Graphics::PipelineStateDescription displacememntComputePsoDesc = {};
-    displacememntComputePsoDesc.Name = "Surface displacement compute PSO";
-    displacememntComputePsoDesc.computeShader = &m_DisplacementComputeShader;
-    displacememntComputePsoDesc.psoInputLayout.push_back(m_FrameInputLayout);
-//    displacememntComputePsoDesc.psoInputLayout.push_back(m_DisplacementComputeInputLayout);
-
-    gfxDevice->CreatePipelineState(displacememntComputePsoDesc, m_ComputeDisplacementPSO, 0);
-    */
-//    gfxDevice->TransitionImageLayout(m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-//    gfxDevice->TransitionImageLayout(m_DisplacementNormalMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-
-#ifdef IDFT_DISABLED
+   #ifdef IDFT_DISABLED
     CreateIDFTComputeResources();
 
     gfxDevice->TransitionImageLayout(m_IDFTResultImage, gfxDevice->ConvertResourceStateToImageLayout(ResourceState::SHADER_RESOURCE));
 #endif
 
-    /*
-    m_ImGuiDisplacementTextureDescriptorSet = ImGui_ImplVulkan_AddTexture(
-            m_DisplacementMap.ImageSampler, 
-            m_DisplacementMap.ImageView, 
-            gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-
-    m_ImGuiDisplacementNormalTextureDescriptorSet = ImGui_ImplVulkan_AddTexture(
-            m_DisplacementNormalMap.ImageSampler, 
-            m_DisplacementNormalMap.ImageView, 
-            gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-    */
-
     GenerateWaveCascade(m_SelectedWavePreset);
     CreateWaveSpectrum();
-    // TODO: Check what we really need from this function and then merge it with
-    // 'CreateDispersionRelationWaveResources' function.
     CreateDispersionRelationWaveResources();
     CreateWaveComputePassesResources(false);
     CreateIFFTResources();
@@ -1638,8 +1521,6 @@ void OceanRendering::StartUp() {
 
         gfxDevice->CreateDescriptorSet(m_FrameDescriptorSetLayout, m_FrameDescriptorSet[i]);
 		gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[0], m_FrameDescriptorSet[i], m_SceneBuffer[i]);
-//        gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[1], m_FrameDescriptorSet[i], m_DisplacementMap);
-//        gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[2], m_FrameDescriptorSet[i], m_DisplacementNormalMap);
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[1], m_FrameDescriptorSet[i], m_SkyboxTexture);
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[2], m_FrameDescriptorSet[i], m_OffscreenPassResolvedColor);
         gfxDevice->WriteDescriptor(m_FrameInputLayout.bindings[3], m_FrameDescriptorSet[i], m_OffscreenResolvedDepth);
@@ -1738,7 +1619,6 @@ void OceanRendering::CleanUp() {
     gfxDevice->DestroyBuffer(m_WaveParametersBuffer);
 
     gfxDevice->DestroyDescriptorSetLayout(m_FrameDescriptorSetLayout);
-//    gfxDevice->DestroyDescriptorSetLayout(m_DisplacementDescriptorSetLayout);
 
     gfxDevice->DestroyShader(m_VertexShader);
     gfxDevice->DestroyShader(m_TessellationControlShader);
@@ -1821,9 +1701,6 @@ void OceanRendering::Update(const float constantT, const float deltaT, InputSyst
                                         | m_DebugRenderWorldSpacePos                    << 2
                                         | m_CircularWavesEnabled                        << 1
                                         | m_DebugRenderNormals);
-//    SampleSceneData.Displacement.x = (float)QUAD_GRID_VERTEX_COUNT / (float)DISPLACEMENT_MAP_DIMENSION;
-//    SampleSceneData.Displacement.y = (float)QUAD_GRID_VERTEX_COUNT;
-//    SampleSceneData.Displacement.y = 1.0 / WaveCascade.PatchSize;
     SampleSceneData.Displacement.z = (float)DISPLACEMENT_MAP_DIMENSION;
 
     if (!m_GPUCullingFreeze) {
@@ -2012,15 +1889,6 @@ void OceanRendering::RenderScene(const uint32_t currentFrame, const VkCommandBuf
         }
     }
 #endif
-
-    /*
-    gfxDevice->BindDescriptorSet(m_DisplacementComputeDescriptorSet[currentFrame], commandBuffer, m_ComputeDisplacementPSO.pipelineLayout, 1, 1, false);
-    gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
-    gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementNormalMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::UNORDERED_ACCESS));
-    ComputePass(currentFrame, commandBuffer, &m_ComputeDisplacementPSO, COMPUTE_DISPATCH_GROUPS, COMPUTE_DISPATCH_GROUPS);
-    gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-    gfxDevice->TransitionImageLayout(commandBuffer, m_DisplacementNormalMap, gfxDevice->ConvertResourceStateToImageLayout(Graphics::ResourceState::SHADER_RESOURCE));
-    */
 
     gfxDevice->BindDescriptorSet(m_FrameDescriptorSet[currentFrame], commandBuffer, m_DefaultPSO.pipelineLayout, 0, 1, false);
 
@@ -2420,24 +2288,6 @@ void OceanRendering::RenderUI() {
 
         ImGui::TreePop();
     }
-
-    /*
-    if (ImGui::TreeNode("Displacement Preview")) {
-        ImGui::Image(
-            (ImTextureID)m_ImGuiDisplacementTextureDescriptorSet, 
-            ImVec2(400.0f, 400.0f)
-        );
-        ImGui::TreePop();
-    }
-
-    if (ImGui::TreeNode("Displacement Normal Preview")) {
-        ImGui::Image(
-            (ImTextureID)m_ImGuiDisplacementNormalTextureDescriptorSet, 
-            ImVec2(400.0f, 400.0f)
-        );
-        ImGui::TreePop();
-    }
-    */
 }
 
 void OceanRendering::Resize(uint32_t width, uint32_t height) {
