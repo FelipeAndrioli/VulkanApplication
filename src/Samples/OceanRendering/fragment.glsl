@@ -8,7 +8,7 @@ layout (location = 0) in vec3 in_frag_normal;
 layout (location = 1) in vec3 in_frag_world_space_pos;
 layout (location = 2) in vec3 in_frag_model_space_pos;
 //layout (location = 4) in vec3 in_frag_original_model_space_pos;
-layout (location = 3) in vec2 in_uv;
+layout (location = 3) in highp vec2 in_uv;
 
 layout (location = 0) out vec4 pixel_color;
 
@@ -66,6 +66,10 @@ struct wave_cascade {
     float foam_decay_rate;
     float foam_height_threshold;
     float foam_add;
+    float foam_micro_detail_weight;
+    float padding1;
+    float padding2;
+    float padding3;
 };
 
 layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
@@ -292,7 +296,7 @@ float calculate_detailed_foam(
 
     float detailed_foam = base_foam - erosion * 0.65;
     
-    return smoothstep(0.20, 0.55, detailed_foam);
+    return clamp(smoothstep(0.20, 0.55, detailed_foam), 0.0, 1.0);
 }
 
 void main() {
@@ -325,28 +329,72 @@ void main() {
     slopes[2] = vec2(0.0);
     slopes[3] = vec2(0.0);
 
-    float foams[CASCADED_WAVE_SPECTRUM_COUNT];
-    float foam = 0.0;
+    float foams[CASCADED_WAVE_SPECTRUM_COUNT] = float[](0.0, 0.0, 0.0, 0.0);
+    float micro_detail_weight[CASCADED_WAVE_SPECTRUM_COUNT] = float[](0.0, 0.0, 0.0, 0.0);
 
-    foams[0] = 0.0;
-    foams[1] = 0.0;
-    foams[2] = 0.0;
-    foams[3] = 0.0;
+    // Note: These functions return the partial derivative of expression 'p' with 
+    // respect to the window 'x' coordinate (for dFdx) and 'y' coordinate (for 
+    // dFdy).
+    // TODO: Learn a bit more about below 'dFdx' and 'dFdy' functions.
+    vec2 dx = dFdx(in_uv);
+    vec2 dy = dFdy(in_uv);
+
+    const mat2 ROT_MAT = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+    const mat2 INV_ROT = transpose(ROT_MAT);
 
     for (int wave_spectrum_index = 0; wave_spectrum_index < scene_gpu_data.active_wave_spectrum_cascades; wave_spectrum_index++) {
-        vec2 tex_coords = in_uv / wave_parameters.parameters[wave_spectrum_index].patch_size;
-//        vec2 tex_coords = in_uv;
+        float inv_patch = 1.0 / wave_parameters.parameters[wave_spectrum_index].patch_size;
+        vec2 tex_coords = in_uv * inv_patch;
 
-        vec4 sample_data = texture(ifft_slopes_foam, vec3(tex_coords, float(wave_spectrum_index)));
+        vec4 sample_data = textureGrad(ifft_slopes_foam, vec3(tex_coords, float(wave_spectrum_index)), dx * inv_patch, dy * inv_patch);
 
-        slopes[wave_spectrum_index] = sample_data.xz;
+        vec2 slope_sample_data = sample_data.xz;
+        float foam_data = sample_data.y;
 
-        slope += sample_data.xz;
+        if (wave_spectrum_index <= 1) {
+            float inv_patch2 = 1.0 / (wave_parameters.parameters[wave_spectrum_index].patch_size * 0.431);
+            vec2 uv2 = (ROT_MAT * in_uv) * inv_patch2;
 
-        foams[wave_spectrum_index] = sample_data.y;
+            vec2 rotdx = (ROT_MAT * dx) * inv_patch2;
+            vec2 rotdy = (ROT_MAT * dy) * inv_patch2;
+ 
+            vec4 sample_data2 = textureGrad(ifft_slopes_foam, vec3(uv2, float(wave_spectrum_index)), rotdx, rotdy);
 
-        foam = max(foam, sample_data.y);
+            vec2 slope_sample_data2 = sample_data2.xz;
+
+            slope_sample_data2 = INV_ROT * slope_sample_data2;
+
+            slope_sample_data = mix(slope_sample_data, (slope_sample_data + slope_sample_data2) * 0.72, 0.5);
+
+            float foam_data2 = sample_data2.y;
+
+            foam_data = mix(foam_data, (foam_data + foam_data2) * 0.72, 0.5);
+        }
+
+        slopes[wave_spectrum_index] = slope_sample_data;
+
+        slope += slope_sample_data;
+
+        foams[wave_spectrum_index] = foam_data;
+        micro_detail_weight[wave_spectrum_index] = wave_parameters.parameters[wave_spectrum_index].foam_micro_detail_weight;
     }
+
+    float macro_foam = foams[0];
+    
+    float micro_detail = (foams[1] * micro_detail_weight[1]) 
+        + (foams[2] * micro_detail_weight[2]) 
+        + (foams[3] * micro_detail_weight[3]);
+
+//  Note: Since wave 0 won't have impact over micro detail, I'll use its weight 
+//  slot to hold edge softness value.
+   
+    float edge_softness = micro_detail_weight[0];
+    float threshold = 1.0 - macro_foam;
+    float eroded_macro = smoothstep(threshold, threshold + edge_softness, micro_detail) * smoothstep(0.0, 0.05, macro_foam);
+
+    float local_whitecaps = smoothstep(0.35, 0.75, micro_detail);
+
+    float foam = max(eroded_macro, local_whitecaps);
 
     if (ifft_waves_enabled && generate_normal_per_fragment) {
         normal = normalize(transpose(inverse(mat3(push_constants.model))) * vec3(-slope.x, 1.0, -slope.y));
@@ -367,8 +415,8 @@ void main() {
 //        pixel_color = vec4(normal * 0.5 + 0.5, 1.0); 
 //        pixel_color = vec4(normal, 1.0); 
 //        pixel_color = vec4(vec3(in_uv, 0.0), 1.0); 
-
-        pixel_color = vec4(vec3(foam), 1.0); 
+    
+        pixel_color = vec4(vec3(macro_foam), 1.0);
     } else if (debug_render_world_space_pos) {
         pixel_color = vec4(in_frag_world_space_pos, 1.0);
     } else {
@@ -380,7 +428,7 @@ void main() {
 
         vec3 light_color = scene_gpu_data.light_color.rgb;
         vec3 foam_color = vec3(1.0);
-        vec3 water_color = mix(scene_gpu_data.water_color.rgb, foam_color, clamp(foam, 0.0, 1.0));
+        vec3 water_color = mix(scene_gpu_data.water_color.rgb, foam_color, foam);
 
         vec3 light_dir = normalize(scene_gpu_data.light_position.xyz - in_frag_world_space_pos);
         vec3 view_dir = normalize(scene_gpu_data.viewer_position.xyz - in_frag_world_space_pos); 

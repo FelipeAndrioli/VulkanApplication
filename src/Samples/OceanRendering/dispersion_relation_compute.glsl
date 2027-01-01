@@ -55,6 +55,10 @@ struct wave_cascade {
     float foam_decay_rate;
     float foam_height_threshold;
     float foam_add;
+    float foam_micro_detail_weight;
+    float padding1;
+    float padding2;
+    float padding3;
 };
 
 layout (std140, set = 1, binding = 0) buffer WaveParametersGPUData {

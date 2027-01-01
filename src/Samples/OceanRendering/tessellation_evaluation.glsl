@@ -72,6 +72,10 @@ struct wave_cascade {
     float foam_decay_rate;
     float foam_height_threshold;
     float foam_add;
+    float foam_micro_detail_weight;
+    float padding1;
+    float padding2;
+    float padding3;
 };
 
 layout (std140, set = 0, binding = 6) buffer WaveParametersGPUData {
@@ -91,7 +95,7 @@ layout (location = 0) out vec3 out_normal;
 layout (location = 1) out vec3 out_world_space_position;
 layout (location = 2) out vec3 out_model_space_position;
 //layout (location = 4) out vec3 out_original_model_space_pos;
-layout (location = 3) out vec2 out_uv;
+layout (location = 3) out highp vec2 out_uv;
 
 struct wave_function_result {
     vec3 position;
@@ -457,6 +461,9 @@ void main() {
 
     if (ifft_waves_enabled) {
 
+        const mat2 ROT_MAT = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+        const mat2 INV_ROT = transpose(ROT_MAT);
+
         vec4 displacement = vec4(0.0);
         vec4 slopes = vec4(0.0);
 
@@ -468,14 +475,31 @@ void main() {
             vec2 cascade_uv = original_pos.xz / patch_size;
            
             vec4 cascade_displacement = texture(ifft_displacement, vec3(cascade_uv, float(wave_spectrum_index)));
-
-            cascade_displacement.xz *= choppiness_factor;
-
-            displacement += cascade_displacement;
+            vec4 cascade_slope = vec4(0.0);
 
             if (!generate_normal_per_fragment) {
-                slopes += texture(ifft_slopes, vec3(cascade_uv, float(wave_spectrum_index)));
+                cascade_slope = texture(ifft_slopes, vec3(cascade_uv, float(wave_spectrum_index)));
             }
+
+            if (wave_spectrum_index <= 1) {
+                vec2 uv2 = (ROT_MAT * original_pos.xz) / (patch_size * 0.431);
+                vec4 displacement2 = texture(ifft_displacement, vec3(uv2, float(wave_spectrum_index)));
+
+                displacement2.xz = INV_ROT * displacement2.xz;
+
+                cascade_displacement = mix(cascade_displacement, (cascade_displacement + displacement2) * 0.72, 0.5);
+
+                if (!generate_normal_per_fragment) {
+                    vec4 cascade_slope2 = texture(ifft_slopes, vec3(uv2, float(wave_spectrum_index)));
+           
+                    cascade_slope2.xz = INV_ROT * cascade_slope2.xz;
+
+                    cascade_slope = mix(cascade_slope, (cascade_slope + cascade_slope2) * 0.72, 0.5);
+                }
+            }
+
+            displacement += cascade_displacement;
+            slopes += cascade_slope;
         }
 
         interpolated_pos.y += displacement.g;
