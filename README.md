@@ -2,7 +2,10 @@
 
 ## Samples Screenshots
 
-### Water Surface Rendering
+### Water Surface Rendering (IFFT)
+![Water Surface Rendering IFFT](screenshots/ifft_ocean_surface.gif)
+
+### Water Surface Rendering (FBM Sine Wave)
 ![Water Surface Rendering](screenshots/water_surface_0.png)
 
 ### Directional Light Shadow Map
